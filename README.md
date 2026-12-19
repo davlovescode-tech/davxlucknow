@@ -1,71 +1,45 @@
-# FLY DAV — Lucknow 3D Flight Simulator
+# FLY X DAV · Lucknow Flight Simulator
 
-Fly over **Lucknow, the City of Nawabs**, right in your browser — no install, no build step.
-Bara Imambara, Rumi Darwaza, the Husainabad Clock Tower, Chhota Imambara, Jama Masjid, La Martiniere,
-Ambedkar Memorial Park, Sikandar Bagh, the Gomti river and Lucknow Airport (LKO) — all rendered in real-time 3D.
+A high-quality 3D browser flight simulator over **Lucknow, India** — built with Three.js, no build tools, no assets: everything is procedural.
 
-**Made by Daviccino · Instagram [@chocosdealer](https://www.instagram.com/chocosdealer)**
+**Crafted by Daviccino · Instagram [@chocosdealer](https://instagram.com/chocosdealer)**
 
----
+## Play
 
-## The hangar — five flyable aircraft
+Open the site (deployed on Vercel) — pick an aircraft and press **START ENGINE**.
 
-| Aircraft | Livery | Character |
+## Aircraft
+
+| Aircraft | Style | Top speed |
 | --- | --- | --- |
-| Airbus A380 | Air India One (red / orange, golden chakra tail) | The double-deck giant, smooth and heavy |
-| Airbus A320 | Air India classic | Dependable workhorse of Indian skies |
-| Private Jet | DAV Jet, navy & gold | Low, slow and luxurious sightseeing |
-| Helicopter | DAV Air orange & white | Hover anywhere, spinning rotors, collective climb |
-| B-2 Spirit | Stealth grey, DAV marking | Silent bat-wing bomber |
+| Airbus A380 | Indian livery (red/orange stripes) | ~900 km/h |
+| Airbus A320 | Indian livery | ~800 km/h |
+| Private Jet | Nawab-style luxury | ~730 km/h |
+| B-2 Spirit | Stealth wing with IAF roundels | ~860 km/h |
+| Helicopter | Full collective + rotor physics | ~220 km/h |
 
-## Controls — PC / laptop
+## The world
 
-| Action | Keys |
-| --- | --- |
-| Climb / dive | `W` / `S` or `Up` / `Down` arrows, or drag the mouse |
-| Roll | `A` / `D` or `Left` / `Right` arrows, or drag the mouse |
-| Yaw (turn) | `Q` / `E` |
-| Throttle | `Shift` (up) · `Ctrl` (down) |
-| Camera (chase / close / cine) | `C` |
-| Sound on / off | `M` |
-| Menu | `Esc` |
+- Bara Imambara (big dome + arched facade + minarets), Asafi Masjid
+- Rumi Darwaza gateway, Husainabad Clock Tower
+- Gomti river with bridges, Janeshwar Mishra Park
+- Hazratganj + Gomti Nagar skylines, old city
+- Ekana-style cricket stadium, TV tower
+- LKO airport (Chaudhary Charan Singh Intl) — try landing on the runway!
 
-## Controls — phone / tablet
+## Controls
 
-- **Left virtual joystick** — steer (up = climb / forward, left-right = roll)
-- **Right slider** — throttle (helicopter: up = climb, down = descend)
-- **YAW L / YAW R buttons** — turn
-- Touch UI appears automatically on touch devices
+**Keyboard / PC:** W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl throttle · C camera · R reset · M sound · P pause
 
-## Watch out
+**Mobile / touch:** left joystick (pitch + roll) · right throttle slider · yaw buttons · CAM button
 
-- Buildings are solid — pulling up is cheaper than respawning.
-- The Gomti river is wet. Stay above 7 m or you will ditch.
-- Too slow and you stall; too high (3,200 m) and the air gets thin.
-- Fly beyond the map edge and the aircraft gently turns itself back.
+## Landing
 
-## Run it
+Touch down on the LKO runway (heading east–west, south-east of downtown): keep speed under ~340 km/h and sink gently. Land anywhere flat, or crash spectacularly.
 
-**Option A — GitHub Pages (recommended):**
-Settings → Pages → Source: *Deploy from a branch* → Branch: `main` / root → Save.
-Your simulator will be live at `https://davlovescode-tech.github.io/davxlucknow/`.
+## Tech
 
-**Option B — locally:**
-```bash
-cd davxlucknow
-python3 -m http.server 8000
-# open http://localhost:8000
-```
-(Opening `index.html` directly also works; the only external dependency is the Three.js CDN.)
-
-## Tech notes
-
-- Three.js r128 via CDN — everything else is procedural.
-- Aircraft are built from primitives with canvas-painted liveries (gradient tails, golden chakra wheel, window lines, "AIR INDIA" / "DAV" titles).
-- City uses instanced meshes for performance (~800 buildings, ~700 trees) on one draw call each.
-- Arcade flight model tuned per aircraft; separate hover physics for the helicopter.
-- Tiny WebAudio synth engine hum, pitch follows throttle (and choppy LFO for the helicopter).
-
----
-
-*FLY DAV · a Daviccino production · instagram @chocosdealer*
+- Three.js r160 (ES module via CDN), 100% procedural geometry
+- Canvas-generated city texture, instanced buildings
+- Arcade-realistic flight model: coordinated turns, stall sink, takeoff/landing
+- Works on laptop, phone and PC browsers

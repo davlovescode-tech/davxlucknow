@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1020" />
+<title>FLY X DAV · Lucknow Flight Simulator</title>
+<meta name="description" content="Fly over Lucknow in 5 aircraft — A380, A320, Private Jet, B-2 Spirit and a Helicopter. Indian liveries, Bara Imambara, Rumi Darwaza and the Gomti river. Crafted by Daviccino (insta: chocosdealer)." />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<!-- LOADING -->
+<div id="loading" class="overlay">
+  <div class="loader-ring"></div>
+  <div class="loading-title">FLY X DAV</div>
+  <div class="loading-sub" id="loadingText">Building Lucknow…</div>
+</div>
+
+<!-- MAIN MENU -->
+<div id="menu" class="overlay">
+  <div class="menu-inner">
+    <div class="menu-head">
+      <h1>FLY&nbsp;X&nbsp;DAV</h1>
+      <p class="tagline">LUCKNOW FLIGHT SIMULATOR</p>
+      <p class="tagline-sub">Fly over the City of Nawabs — Bara Imambara, Rumi Darwaza, the Gomti river &amp; LKO Airport</p>
+    </div>
+
+    <div class="menu-label">SELECT YOUR AIRCRAFT</div>
+    <div id="aircraftGrid">
+
+      <button class="craft-card selected" data-craft="a380">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M50 6 L54 12 L56 66 L53 84 L47 84 L44 66 L46 12 Z"/>
+          <path d="M50 36 L6 58 L6 63 L50 50 Z"/>
+          <path d="M50 36 L94 58 L94 63 L50 50 Z"/>
+          <circle cx="22" cy="53" r="3.4"/><circle cx="33" cy="48" r="3.4"/>
+          <circle cx="67" cy="48" r="3.4"/><circle cx="78" cy="53" r="3.4"/>
+          <path d="M50 76 L36 86 L36 89 L50 83 Z"/><path d="M50 76 L64 86 L64 89 L50 83 Z"/>
+        </svg>
+        <span class="craft-name">AIRBUS A380</span>
+        <span class="craft-desc">The giant of the skies · 4 engines · 900 km/h</span>
+      </button>
+
+      <button class="craft-card" data-craft="a320">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M50 8 L54 14 L55 66 L52 84 L48 84 L45 66 L46 14 Z"/>
+          <path d="M50 34 L14 58 L14 62 L50 50 Z"/>
+          <path d="M50 34 L86 58 L86 62 L50 50 Z"/>
+          <circle cx="30" cy="50" r="3.2"/><circle cx="70" cy="50" r="3.2"/>
+          <path d="M50 76 L38 86 L38 89 L50 83 Z"/><path d="M50 76 L62 86 L62 89 L50 83 Z"/>
+        </svg>
+        <span class="craft-name">AIRBUS A320</span>
+        <span class="craft-desc">Indian-workhorse jetliner · agile &amp; smooth</span>
+      </button>
+
+      <button class="craft-card" data-craft="pjet">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M50 10 L53 16 L54 62 L51 78 L49 78 L46 62 L47 16 Z"/>
+          <path d="M50 40 L22 62 L22 66 L50 54 Z"/>
+          <path d="M50 40 L78 62 L78 66 L50 54 Z"/>
+          <circle cx="60" cy="62" r="3"/><circle cx="40" cy="62" r="3"/>
+          <path d="M50 72 L40 82 L40 85 L50 79 Z"/><path d="M50 72 L60 82 L60 85 L50 79 Z"/>
+        </svg>
+        <span class="craft-name">PRIVATE JET</span>
+        <span class="craft-desc">Nawab-style luxury · fast &amp; nimble</span>
+      </button>
+
+      <button class="craft-card" data-craft="b2">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M50 18 L92 66 L86 74 L50 48 L14 74 L8 66 Z"/>
+          <path d="M50 30 L62 44 L50 38 L38 44 Z"/>
+        </svg>
+        <span class="craft-name">B-2 SPIRIT</span>
+        <span class="craft-desc">Stealth flying-wing · IAF roundels</span>
+      </button>
+
+      <button class="craft-card" data-craft="heli">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M8 24 L92 24" stroke-width="4" fill="none"/>
+          <path d="M50 24 L50 36"/>
+          <ellipse cx="50" cy="50" rx="13" ry="17"/>
+          <path d="M50 66 L50 86 L58 90"/>
+          <path d="M38 60 L34 74 L62 74 L58 60 Z" fill="none" stroke-width="3"/>
+        </svg>
+        <span class="craft-name">HELICOPTER</span>
+        <span class="craft-desc">Hover over Hazratganj · full collective</span>
+      </button>
+
+    </div>
+
+    <button id="startBtn">START ENGINE&nbsp;&nbsp;▶</button>
+
+    <div class="menu-foot">
+      <p class="controls-hint">
+        <b>Keyboard:</b> W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl throttle · C camera · R reset · P pause<br/>
+        <b>Mobile:</b> left joystick + throttle slider + buttons
+      </p>
+      <p class="credit">Crafted by <b>Daviccino</b> · Instagram <a href="https://instagram.com/chocosdealer" target="_blank" rel="noopener">@chocosdealer</a></p>
+    </div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <div class="gauge"><span class="g-label">SPD</span><span class="g-val" id="hudSpd">0</span><span class="g-unit">km/h</span></div>
+    <div class="gauge"><span class="g-label">ALT</span><span class="g-val" id="hudAlt">0</span><span class="g-unit">m</span></div>
+    <div class="gauge"><span class="g-label">THR</span><span class="g-val" id="hudThr">0</span><span class="g-unit">%</span></div>
+  </div>
+  <div class="hud-center">
+    <div id="hudCraft">AIRBUS A380</div>
+    <div id="hudMsg"></div>
+  </div>
+  <div class="hud-right">
+    <div class="gauge compass"><span class="g-val" id="hudHdg">000</span><span class="g-unit" id="hudCard">N</span></div>
+    <div class="hud-actions">
+      <button id="btnCam" class="hud-btn" title="Camera (C)">CAM</button>
+      <button id="btnSound" class="hud-btn" title="Sound (M)">SND</button>
+      <button id="btnPause" class="hud-btn" title="Pause (P)">II</button>
+    </div>
+  </div>
+  <div id="hudCredit">Daviccino · insta @chocosdealer</div>
+</div>
+
+<!-- TOUCH CONTROLS -->
+<div id="touchUI" class="hidden">
+  <div id="stick">
+    <div id="stickRing"></div>
+    <div id="stickKnob"></div>
+  </div>
+  <div id="throttle">
+    <div id="throttleFill"></div>
+    <div id="throttleKnob"></div>
+    <div class="thr-label">THR</div>
+  </div>
+  <div id="tbtns">
+    <button class="tbtn" data-act="yawL">⟲</button>
+    <button class="tbtn" data-act="cam">CAM</button>
+    <button class="tbtn" data-act="yawR">⟳</button>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <p class="panel-sub">Lucknow · City of Nawabs</p>
+    <button id="resumeBtn">RESUME</button>
+    <button id="restartBtn" class="ghost">RESET FLIGHT</button>
+    <button id="menuBtn" class="ghost">CHANGE AIRCRAFT</button>
+    <p class="controls-hint">
+      <b>Keys:</b> W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl throttle · C camera · R reset · M sound · P pause
+    </p>
+    <p class="credit">Crafted by <b>Daviccino</b> · <a href="https://instagram.com/chocosdealer" target="_blank" rel="noopener">@chocosdealer</a></p>
+  </div>
+</div>
+
+<!-- CRASH -->
+<div id="crash" class="overlay hidden">
+  <div class="panel">
+    <h2 class="crash-title">YOU CRASHED</h2>
+    <p class="panel-sub" id="crashInfo">The aircraft broke apart near Lucknow.</p>
+    <button id="flyAgainBtn">FLY AGAIN</button>
+    <button id="crashMenuBtn" class="ghost">CHANGE AIRCRAFT</button>
+    <p class="credit">Daviccino · <a href="https://instagram.com/chocosdealer" target="_blank" rel="noopener">@chocosdealer</a></p>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
