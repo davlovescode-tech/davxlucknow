@@ -315,9 +315,9 @@ function buildAirliner(spec, opts) {
   const g = ac.group; g.rotation.order = 'YXZ';
   const fusTex = airIndiaFuselage();
   const tailTex = airIndiaTail();
-  const fmat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.42, metalness: 0.15 });
-  const wmat = new THREE.MeshStandardMaterial({ color: 0xe8e5dd, roughness: 0.5, metalness: 0.15 });
-  const smat = new THREE.MeshStandardMaterial({ color: 0x9fb6c4, roughness: 0.15, metalness: 0.85 });
+  const fmat = new THREE.MeshPhysicalMaterial({ color: 0xf5f3ee, roughness: 0.38, metalness: 0.2, clearcoat: 0.55, clearcoatRoughness: 0.42, envMapIntensity: 1.0 });
+  const wmat = new THREE.MeshPhysicalMaterial({ color: 0xeff0f2, roughness: 0.36, metalness: 0.16, clearcoat: 0.45, clearcoatRoughness: 0.3, envMapIntensity: 1.0 });
+  const smat = new THREE.MeshPhysicalMaterial({ color: 0x111c26, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.6 });
 
   if (spec.id === 'a320') {
     // fuselage
@@ -420,8 +420,8 @@ function buildAirliner(spec, opts) {
 function buildJet(spec) {
   const ac = { spec, group: new THREE.Group() };
   const g = ac.group; g.rotation.order = 'YXZ';
-  const fmat = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.28, metalness: 0.3 });
-  const wmat = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.35, metalness: 0.25 });
+  const fmat = new THREE.MeshPhysicalMaterial({ color: 0xf2efe8, roughness: 0.32, metalness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.38, envMapIntensity: 1.05 });
+  const wmat = new THREE.MeshPhysicalMaterial({ color: 0xf2efe8, roughness: 0.3, metalness: 0.24, clearcoat: 0.55, clearcoatRoughness: 0.28, envMapIntensity: 1.05 });
   const pts = [[0.01, -15.0], [1.1, -14.2], [1.55, -12.4], [1.7, -9.0], [1.7, 7.0], [1.2, 11.5], [0.5, 14.0], [0.2, 15.0]];
   const f = lathe(pts, 22, fmat);
   f.rotation.x = -Math.PI / 2; f.position.y = 2.2; f.castShadow = true; g.add(f);
@@ -464,7 +464,7 @@ function buildJet(spec) {
 function buildB2(spec) {
   const ac = { spec, group: new THREE.Group() };
   const g = ac.group; g.rotation.order = 'YXZ';
-  const mat = new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.55, metalness: 0.4 });
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0x22262c, roughness: 0.42, metalness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.4, envMapIntensity: 1.0 });
   const sh = new THREE.Shape();
   const W2 = 26.2, L2 = 10.5;
   sh.moveTo(0, -L2);
@@ -481,7 +481,7 @@ function buildB2(spec) {
   spine.position.set(0, 1.9, 1.5); g.add(spine);
   const bump = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 10), mat);
   bump.scale.set(1.1, 0.6, 1.8); bump.position.set(0, 2.5, -1.5); g.add(bump);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.82, 12, 8, 0, Math.PI * 2, 0, 1.2), new THREE.MeshStandardMaterial({ color: 0x0e1216, roughness: 0.15, metalness: 0.8 }));
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.82, 12, 8, 0, Math.PI * 2, 0, 1.2), new THREE.MeshPhysicalMaterial({ color: 0x0e1216, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.5 }));
   glass.scale.set(1.0, 0.55, 1.7); glass.position.set(0, 2.72, -1.7); g.add(glass);
   // exhaust slots
   ac.fans = [];
@@ -503,7 +503,7 @@ function buildB2(spec) {
 function buildHeli(spec) {
   const ac = { spec, group: new THREE.Group() };
   const g = ac.group; g.rotation.order = 'YXZ';
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xdcd9d2, roughness: 0.5, metalness: 0.2 });
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xdcd9d2, roughness: 0.34, metalness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.3, envMapIntensity: 1.1 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.7 });
   // cabin
   const cab = new THREE.Mesh(new THREE.SphereGeometry(1.55, 16, 12), bodyMat);
@@ -517,7 +517,7 @@ function buildHeli(spec) {
     tt.position.set(s * 1.52, 2.8, 1.2); tt.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2;
     g.add(tt);
   }
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 10, 0, Math.PI * 2, 0, 1.1), new THREE.MeshStandardMaterial({ color: 0x18202a, roughness: 0.12, metalness: 0.8 }));
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 10, 0, Math.PI * 2, 0, 1.1), new THREE.MeshPhysicalMaterial({ color: 0x18202a, roughness: 0.05, metalness: 0.9, envMapIntensity: 1.5 }));
   glass.scale.set(0.95, 0.75, 1.5); glass.position.set(0, 2.15, -1.15); g.add(glass);
   // tail boom
   const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 6.4, 10), bodyMat);
@@ -587,6 +587,34 @@ export function buildAircraft(id, opts = {}) {
   return ac;
 }
 
+// nav / beacon / strobe lights (RFS-style)
+function glowTex(color) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g2 = c.getContext('2d');
+  const gg = g2.createRadialGradient(32, 32, 1, 32, 32, 30);
+  gg.addColorStop(0, '#ffffff'); gg.addColorStop(0.3, color); gg.addColorStop(1, 'rgba(0,0,0,0)');
+  g2.fillStyle = gg; g2.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function addNavLights(ac) {
+  const g = ac.group, sp2 = ac.spec;
+  const heli = !!sp2.heli;
+  const half = Math.max(2, sp2.span * 0.5 - 0.8), topY = sp2.h * 0.52, midZ = sp2.len * 0.05, tailZ = sp2.len * 0.44;
+  const mk = (color, x, y, z, s) => {
+    const m = new THREE.SpriteMaterial({ map: glowTex(color), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+    const sp3 = new THREE.Sprite(m); sp3.scale.setScalar(s); sp3.position.set(x, y, z); g.add(sp3); return sp3;
+  };
+  ac.lights = {
+    navL: mk('#ff2418', heli ? -1.9 : -half, heli ? 1.6 : 1.5, midZ, 2.4),
+    navR: mk('#28e05f', heli ? 1.9 : half, heli ? 1.6 : 1.5, midZ, 2.4),
+    tail: mk('#ffffff', 0, heli ? 2.2 : topY, tailZ, 2.0),
+    bcn: mk('#ff2a1e', 0, heli ? 3.4 : topY + 0.5, 0, 2.8),
+    strL: mk('#e8f4ff', heli ? -1.9 : -half, heli ? 1.6 : 1.5, midZ + 1.2, 3.6),
+    strR: mk('#e8f4ff', heli ? 1.9 : half, heli ? 1.6 : 1.5, midZ + 1.2, 3.6),
+  };
+}
+
 // per-frame animations: gear, fans, rotors, control surfaces, slides
 export function animateAircraft(ac, dt, ctl, engineN1, gearDown, spoiler, flapsVal) {
   const speedN1 = Math.max(...(Array.isArray(engineN1) ? engineN1 : [engineN1]));
@@ -620,4 +648,15 @@ export function animateAircraft(ac, dt, ctl, engineN1, gearDown, spoiler, flapsV
       s.mesh.scale.set(0.2 + e * 0.8, 1, e);
     } else if (!s.deployed) { s.mesh.visible = false; s.t = 0; s.mesh.scale.set(0.01, 0.01, 0.01); }
   }
+  // nav / beacon / strobe lights
+  if (!ac.lights) addNavLights(ac);
+  const tN = performance.now() / 1000, L2 = ac.lights;
+  const on = speedN1 > 3;
+  L2.navL.material.opacity = on ? 0.85 : 0.1;
+  L2.navR.material.opacity = on ? 0.85 : 0.1;
+  L2.tail.material.opacity = on ? 0.7 : 0.05;
+  L2.bcn.material.opacity = on ? (Math.sin(tN * 4.6) > 0 ? 0.95 : 0.04) : 0.1;
+  const ph = tN % 1.25;
+  const st = on && (ph < 0.05 || (ph > 0.1 && ph < 0.15)) ? 1 : 0;
+  L2.strL.material.opacity = st; L2.strR.material.opacity = st;
 }
