@@ -204,7 +204,7 @@ function animate() {
     if (S.crashed && S.crashT > 4) { restart(); return; }
   }
   if (S.ac) updateCamera(dt);
-  if (worldApi()) worldApi().update(dt, S.ac ? S.p : new THREE.Vector3(0, 0, -780));
+  if (worldApi()) worldApi().update(dt, S.ac ? S.p : new THREE.Vector3(0, 0, 780));
   // audio
   const n1 = S.sys ? Math.max(0, ...S.sys.eng.n1) : 0;
   updateAudio(dt, n1, S.v, S.spec ? S.spec.heli : false, !S.onGround);

@@ -10,7 +10,7 @@ let windT = 0;
 export function initFlight(acId, mode) {
   const spec = AC_BY_ID[acId];
   S.acId = acId; S.spec = spec;
-  S.hdg = 0; S.pitch = 0; S.roll = 0; S.v = 0; S.vs = 0; S.onGround = true;
+  S.hdg = 180; S.pitch = 0; S.roll = 0; S.v = 0; S.vs = 0; S.onGround = true;
   S.crashed = false; S.crashT = 0;
   Object.assign(S.ctl, { pitch: 0, roll: 0, yaw: 0, thr: 0, rev: false, brake: 0, flaps: 0, spoiler: 0, gear: 1 });
   S.stats = { t0: S.t, dist: 0, maxAlt: 0, maxSpd: 0, landFpm: 0, tdCount: 0 };
@@ -19,12 +19,12 @@ export function initFlight(acId, mode) {
   const st = CFG.STANDS[CFG.PLAYER_STAND], az = CFG.APRON_Z - 60;
   if (mode === 'cold') {
     if (spec.heli) { S.p.set(CFG.HELIPAD.x, 0, CFG.HELIPAD.z); S.hdg = 90; }
-    else { S.p.set(st, 0, az); S.hdg = 0; } // parked nose-in at stand A2
+    else { S.p.set(st, 0, az); S.hdg = 180; } // parked nose-in at stand A2 (terminal on south side)
     S.nav.wpt = 0;
   } else if (mode === 'ready') {
     if (spec.heli) { S.p.set(CFG.HELIPAD.x, 0, CFG.HELIPAD.z); S.hdg = 90; S.nav.wpt = 1; }
     else {
-      S.p.set(1450, 0, 0); S.hdg = 270; S.nav.wpt = 1;
+      S.p.set(1240, 0, 0); S.hdg = 270; S.nav.wpt = 1;
       S.nav.ap = false;
       bus.emit('atc', { who: 'TWR', text: `${CFG.CALLSIGN}, wind 260/8, runway 27, cleared for takeoff` });
     }
