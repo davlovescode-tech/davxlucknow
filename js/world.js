@@ -1,9 +1,9 @@
-// FLYX Lucknow - world builder: sky, terrain, real city layout, VOKN airport, ground life
+// FLYX Lucknow - world builder: sky, terrain, real city layout, VILK airport, ground life
 import * as THREE from 'three';
-import { CFG, DATA, S, clamp, lerp, rad, deg, geo } from './g.js';
-const G = geo;
+import { CFG, DATA, S, lerp, rad, geo, bus } from './g.js';
 import { buildAircraft } from './aircraft.js';
 
+const G = geo;
 const V = THREE.Vector3;
 let W = null; // world api singleton
 
@@ -103,9 +103,7 @@ export function buildWorld(scene, quality) {
   const cw = 4096, ch = 3072;
   const gx = x => (x - CFG.TX_X0) / TXW * cw, gz = z => (z - CFG.TZ0) / TXH * ch;
   const groundTex = tex(cw, ch, (c) => {
-    // base dry Gangetic plain
     c.fillStyle = '#98a161'; c.fillRect(0, 0, cw, ch);
-    // farmland patches
     let rng = 12345; const rnd = () => (rng = (rng * 16807) % 2147483647) / 2147483647;
     const cols = ['#a3a95e', '#b3a86a', '#8e9c55', '#b5b078', '#9aa26a', '#c2b380', '#86965a'];
     for (let i = 0; i < 900; i++) {
@@ -114,7 +112,6 @@ export function buildWorld(scene, quality) {
       c.fillRect(px, py, w, h);
     }
     c.globalAlpha = 1;
-    // urban blotches + minor street grids
     for (const cl of DATA.clusters) {
       const cx = gx(cl.x), cz = gz(cl.z), rr = cl.r / TXW * cw * 1.35;
       const grd = c.createRadialGradient(cx, cz, rr * 0.15, cx, cz, rr);
@@ -125,21 +122,24 @@ export function buildWorld(scene, quality) {
       for (let x = cx - rr; x <= cx + rr; x += step) { c.beginPath(); c.moveTo(x, cz - rr); c.lineTo(x, cz + rr); c.stroke(); }
       for (let y = cz - rr; y <= cz + rr; y += step) { c.beginPath(); c.moveTo(cx - rr, y); c.lineTo(cx + rr, y); c.stroke(); }
     }
-    // Gomti river
     c.lineCap = 'round'; c.lineJoin = 'round';
     c.strokeStyle = '#4d7f9d'; c.lineWidth = 100 / TXW * cw;
     c.beginPath(); DATA.river.forEach((p, i) => i ? c.lineTo(gx(p.x), gz(p.z)) : c.moveTo(gx(p.x), gz(p.z))); c.stroke();
     c.strokeStyle = '#5d8dab'; c.lineWidth = 70 / TXW * cw; c.stroke();
-    // lakes
     for (const lk of DATA.lakes) { c.fillStyle = '#4d7f9d'; c.beginPath(); c.ellipse(gx(lk.x), gz(lk.z), lk.rx / TXW * cw, lk.ry / TXH * ch, 0, 0, 7); c.fill(); }
-    // Kukrail forest
     const kf = geo(26.8850, 81.0450);
     const kg = c.createRadialGradient(gx(kf.x), gz(kf.z), 5, gx(kf.x), gz(kf.z), 1600 / TXW * cw);
     kg.addColorStop(0, 'rgba(58,92,50,0.95)'); kg.addColorStop(1, 'rgba(58,92,50,0)');
     c.fillStyle = kg; c.beginPath(); c.arc(gx(kf.x), gz(kf.z), 1600 / TXW * cw, 0, 7); c.fill();
-    // airport zone hint
-    c.fillStyle = '#9a998e'; c.fillRect(gx(-2100), gz(-1400), 4000 / TXW * cw, 1900 / TXH * ch);
-    // railway
+    const glf = geo(26.7830, 80.9450);
+    const gg = c.createRadialGradient(gx(glf.x), gz(glf.z), 5, gx(glf.x), gz(glf.z), 950 / TXW * cw);
+    gg.addColorStop(0, 'rgba(74,112,50,0.95)'); gg.addColorStop(1, 'rgba(74,112,50,0)');
+    c.fillStyle = gg; c.beginPath(); c.arc(gx(glf.x), gz(glf.z), 950 / TXW * cw, 0, 7); c.fill();
+    const uni = geo(26.8680, 80.9350);
+    const ug = c.createRadialGradient(gx(uni.x), gz(uni.z), 5, gx(uni.x), gz(uni.z), 480 / TXW * cw);
+    ug.addColorStop(0, 'rgba(84,118,56,0.9)'); ug.addColorStop(1, 'rgba(84,118,56,0)');
+    c.fillStyle = ug; c.beginPath(); c.arc(gx(uni.x), gz(uni.z), 480 / TXW * cw, 0, 7); c.fill();
+    c.fillStyle = '#9a998e'; c.fillRect(gx(-2100), gz(-600), 4000 / TXW * cw, 2400 / TXH * ch);
     c.strokeStyle = '#6b655c'; c.lineWidth = 3;
     for (const rl of DATA.rail) { c.beginPath(); rl.forEach((p, i) => i ? c.lineTo(gx(p.x), gz(p.z)) : c.moveTo(gx(p.x), gz(p.z))); c.stroke(); }
   });
@@ -157,6 +157,28 @@ export function buildWorld(scene, quality) {
   const railMat = new THREE.MeshStandardMaterial({ color: 0x716a5e, roughness: 1 });
   for (const rl of DATA.rail) grp.add(ribbon(rl, 10, 0.12, railMat));
 
+  // ---------- BRIDGES over the Gomti ----------
+  for (const b of DATA.bridges) {
+    const a = b.pts[0], c2 = b.pts[1];
+    const dx = c2.x - a.x, dz = c2.z - a.z, L = Math.hypot(dx, dz);
+    const mx = (a.x + c2.x) / 2, mz = (a.z + c2.z) / 2;
+    const ry = Math.atan2(-dz, dx);
+    const bg = new THREE.Group(); bg.position.set(mx, 0, mz); bg.rotation.y = ry;
+    const deckY = b.rail ? 1.2 : 2.2;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(L + 26, 1.0, b.w), new THREE.MeshStandardMaterial({ color: b.rail ? 0x5c5852 : 0x6a6a68, roughness: 0.85 }));
+    deck.position.y = deckY; deck.castShadow = true; deck.receiveShadow = true; bg.add(deck);
+    if (!b.rail) {
+      const rl = new THREE.Mesh(new THREE.BoxGeometry(L + 26, 0.7, 0.4), new THREE.MeshStandardMaterial({ color: 0xcfcfc9, roughness: 0.6 }));
+      rl.position.set(0, deckY + 0.8, b.w / 2); bg.add(rl);
+      const rr2 = rl.clone(); rr2.position.z = -b.w / 2; bg.add(rr2);
+      for (const px of [-L / 3, L / 3]) {
+        const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, deckY, 8), new THREE.MeshStandardMaterial({ color: 0x8a8578, roughness: 0.9 }));
+        pier.position.set(px, deckY / 2, 0); bg.add(pier);
+      }
+    }
+    grp.add(bg);
+  }
+
   // ---------- GOMTI RIVER WATER ----------
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x39698c, roughness: 0.24, metalness: 0.55 });
   grp.add(ribbon(DATA.river, 84, 0.24, waterMat));
@@ -167,22 +189,38 @@ export function buildWorld(scene, quality) {
 
   // ---------- CITY BUILDINGS ----------
   const bpal = [0xc9c0b0, 0xbfae96, 0xa8a09a, 0xcbb69a, 0xb0a394, 0x9fb0b8, 0xc7b299];
-  let bcount = 0; for (const cl of DATA.clusters) bcount += cl.n;
+  let bcount = 0; for (const cl of DATA.clusters) bcount += cl.cnt;
   const bGeo = new THREE.BoxGeometry(1, 1, 1); bGeo.translate(0, 0.5, 0);
   const bMesh = new THREE.InstancedMesh(bGeo, new THREE.MeshStandardMaterial({ roughness: 0.92 }), bcount);
   bMesh.castShadow = med; bMesh.receiveShadow = true;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+  const m4 = new THREE.Matrix4(), col = new THREE.Color();
   let bi = 0; let rng2 = 777; const rnd2 = () => (rng2 = (rng2 * 16807) % 2147483647) / 2147483647;
-  const inner = p => {
-    for (const cl of DATA.clusters) {
-      if (Math.hypot(p.x - cl.x, p.z - cl.z) < cl.r * 0.42) return false;
+  const roadPts = [];
+  for (const r of DATA.roads) for (let i = 1; i < r.pts.length; i++) {
+    const a = r.pts[i - 1], b = r.pts[i]; const d = Math.hypot(b.x - a.x, b.z - a.z); const nn = Math.max(1, Math.ceil(d / 120));
+    for (let k = 0; k <= nn; k++) roadPts.push({ x: a.x + (b.x - a.x) * k / nn, z: a.z + (b.z - a.z) * k / nn, w: r.w });
+  }
+  const riverS = [];
+  for (let i = 1; i < DATA.river.length; i++) {
+    const a = DATA.river[i - 1], b = DATA.river[i]; const d = Math.hypot(b.x - a.x, b.z - a.z); const nn = Math.max(1, Math.ceil(d / 120));
+    for (let k = 0; k <= nn; k++) riverS.push({ x: a.x + (b.x - a.x) * k / nn, z: a.z + (b.z - a.z) * k / nn });
+  }
+  const nearRoad = p => { for (const rp of roadPts) { const dx = p.x - rp.x, dz = p.z - rp.z, rr = rp.w * 0.75 + 10; if (dx * dx + dz * dz < rr * rr) return true; } return false; };
+  const nearRiver = p => { for (const rp of riverS) { const dx = p.x - rp.x, dz = p.z - rp.z; if (dx * dx + dz * dz < 150 * 150) return true; } return false; };
+  const onAirport = (x, z) => x > -1800 && x < 1800 && z > -260 && z < 1800;
+  const inner = p => { for (const cl of DATA.clusters) if (Math.hypot(p.x - cl.x, p.z - cl.z) < cl.r * 0.4) return false; return true; };
+  const freeSpot = cl => {
+    for (let t = 0; t < 7; t++) {
+      const a = rnd2() * Math.PI * 2, rr = Math.sqrt(rnd2()) * cl.r;
+      const p = { x: cl.x + Math.cos(a) * rr, z: cl.z + Math.sin(a) * rr };
+      if (nearRoad(p) || nearRiver(p) || onAirport(p.x, p.z)) continue;
+      return p;
     }
-    return Math.hypot(p.x, p.z + 900) > 2300 || p.x > 1400; // keep airport clear
+    return null;
   };
   for (const cl of DATA.clusters) {
-    for (let i = 0; i < cl.n && bi < bcount; i++) {
-      const a = rnd2() * Math.PI * 2, r = Math.sqrt(rnd2()) * cl.r;
-      const p = { x: cl.x + Math.cos(a) * r, z: cl.z + Math.sin(a) * r };
+    for (let i = 0; i < cl.cnt && bi < bcount; i++) {
+      const p = freeSpot(cl); if (!p) continue;
       const wdt = 12 + rnd2() * 26, dp = 12 + rnd2() * 26;
       const hgt = lerp(cl.h[0], cl.h[1], rnd2() * rnd2());
       m4.makeRotationY(rnd2() * 0.6 - 0.3);
@@ -191,18 +229,17 @@ export function buildWorld(scene, quality) {
       bMesh.setMatrixAt(bi, m4);
       col.setHex(bpal[(rnd2() * bpal.length) | 0]).multiplyScalar(0.82 + rnd2() * 0.3);
       bMesh.setColorAt(bi, col); bi++;
-      // mid-rise extra blocks near big clusters
-      if (rnd2() < 0.25 && bi < bcount && inner(p)) {
+      if (rnd2() < 0.22 && bi < bcount && inner(p)) {
         const h2 = hgt * 1.9;
         m4.makeRotationY(rnd2() * 0.6 - 0.3); m4.setPosition(p.x + 40, 0, p.z + 40); m4.scale(new V(wdt * 0.7, h2, dp * 0.7));
         bMesh.setMatrixAt(bi, m4); col.setHex(0x8fa0ac).multiplyScalar(0.85 + rnd2() * 0.25); bMesh.setColorAt(bi, col); bi++;
       }
     }
   }
-  // scattered outskirts
-  while (bi < bcount) {
-    const p = { x: -14000 + rnd2() * 33000, z: -15000 + rnd2() * 21000 };
-    if (!inner(p)) continue;
+  let guard = 0;
+  while (bi < bcount && guard++ < 30000) {
+    const p = { x: -14000 + rnd2() * 33000, z: -15000 + rnd2() * 19000 };
+    if (!inner(p) || nearRoad(p) || nearRiver(p) || onAirport(p.x, p.z)) continue;
     m4.makeRotationY(rnd2() * 3.14); m4.setPosition(p.x, 0, p.z); m4.scale(new V(8 + rnd2() * 14, 3.5 + rnd2() * 5, 8 + rnd2() * 14));
     bMesh.setMatrixAt(bi, m4); col.setHex(bpal[(rnd2() * bpal.length) | 0]).multiplyScalar(0.9); bMesh.setColorAt(bi, col); bi++;
   }
@@ -222,17 +259,17 @@ export function buildWorld(scene, quality) {
       tr.setMatrixAt(ti, m4); cr.setMatrixAt(ti, m4);
       col.setHex(0x4a7032).multiplyScalar(0.7 + rnd2() * 0.6); cr.setColorAt(ti, col); ti++;
     };
-    for (let i = 0; i < 420 && ti < nT; i++) { // river banks
+    for (let i = 0; i < 420 && ti < nT; i++) {
       const p = DATA.river[(rnd2() * DATA.river.length) | 0];
       put(p.x + (rnd2() - 0.5) * 190, p.z + (rnd2() - 0.5) * 190);
     }
-    for (let i = 0; i < 340 && ti < nT; i++) { // parks
-      const parks = [G(26.8786, 81.0125), G(26.8570, 81.0170), G(26.8850, 81.0450), G(26.8620, 80.9470)];
+    for (let i = 0; i < 340 && ti < nT; i++) {
+      const parks = [G(26.8786, 81.0125), G(26.8570, 81.0170), G(26.8850, 81.0450), G(26.8780, 80.9330), G(26.7830, 80.9450), G(26.8680, 80.9350)];
       const pk = parks[(rnd2() * parks.length) | 0];
       put(pk.x + (rnd2() - 0.5) * 800, pk.z + (rnd2() - 0.5) * 800);
     }
-    for (let i = 0; i < 300 && ti < nT; i++) { // airport perimeter
-      const a = rnd2() * Math.PI * 2; put(Math.cos(a) * 2300, Math.sin(a) * 1600 - 400);
+    for (let i = 0; i < 300 && ti < nT; i++) {
+      const a = rnd2() * Math.PI * 2; put(Math.cos(a) * 2300, Math.sin(a) * 1700 + 300);
     }
     while (ti < nT) { put(-10000 + rnd2() * 26000, -14000 + rnd2() * 18000); }
     grp.add(tr, cr);
@@ -243,7 +280,7 @@ export function buildWorld(scene, quality) {
   const lm = new THREE.Group(); grp.add(lm);
   // Bara Imambara
   {
-    const p = G(26.8697, 80.9133); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-35);
+    const p = G(26.8694, 80.9186); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-35);
     g2.add(box(130, 3, 70, 0xcfc0a2, 0, 0, 0));
     g2.add(box(95, 18, 36, sand, 0, 3, 0, { cast: true }));
     const dome = (x, z, r) => { const d = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: sandD, roughness: 0.8 })); d.position.set(x, 21, z); d.castShadow = true; g2.add(d); };
@@ -258,7 +295,7 @@ export function buildWorld(scene, quality) {
   }
   // Rumi Darwaza
   {
-    const p = G(26.8677, 80.9093); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-35);
+    const p = G(26.8685, 80.9160); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-35);
     g2.add(box(20, 4, 14, sandD, 0, 0, 0));
     g2.add(box(14, 16, 10, sand, 0, 4, 0, { cast: true }));
     const arch = new THREE.Mesh(new THREE.BoxGeometry(5.5, 10, 11), new THREE.MeshStandardMaterial({ color: 0x2a2015 }));
@@ -270,13 +307,30 @@ export function buildWorld(scene, quality) {
   }
   // Hussainabad Clock Tower
   {
-    const p = G(26.8707, 80.9108);
+    const p = G(26.8703, 80.9167);
     const t = new THREE.Mesh(new THREE.CylinderGeometry(3, 4.4, 38, 12), new THREE.MeshStandardMaterial({ color: 0xa5543c, roughness: 0.8 }));
     t.position.set(p.x, 19, p.z); t.castShadow = true; lm.add(t);
     const clock = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), new THREE.MeshStandardMaterial({ color: 0xf2ead2, emissive: 0x777066, emissiveIntensity: 0.4 }));
     clock.position.set(p.x + 4.35, 32, p.z); clock.rotation.y = Math.PI / 2; lm.add(clock);
     const cap = new THREE.Mesh(new THREE.SphereGeometry(3.6, 10, 8), new THREE.MeshStandardMaterial({ color: 0xc9a24e, metalness: 0.5, roughness: 0.4 }));
     cap.position.set(p.x, 40, p.z); lm.add(cap);
+  }
+  // Satkhanda (unfinished watch tower)
+  {
+    const p = G(26.8695, 80.9148); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
+    const tiers = [[13, 5], [10.5, 5], [8, 5], [5.5, 5]];
+    let ty = 0;
+    for (const [w2, h2] of tiers) { g2.add(box(w2, h2, w2, sand, 0, ty, 0, { cast: true })); ty += h2; }
+    lm.add(g2);
+  }
+  // Jama Masjid
+  {
+    const p = G(26.8688, 80.9150); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-35);
+    g2.add(box(34, 9, 16, sand, 0, 0, 0, { cast: true }));
+    const dm = new THREE.MeshStandardMaterial({ color: sandD, roughness: 0.8 });
+    for (const dx of [-10, 0, 10]) { const d = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), dm); d.position.set(dx, 9, 0); g2.add(d); }
+    for (const sx of [-19, 19]) { const mn = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 16, 8), dm); mn.position.set(sx, 8, 6); g2.add(mn); }
+    lm.add(g2);
   }
   // The Residency ruins
   {
@@ -287,6 +341,25 @@ export function buildWorld(scene, quality) {
     const mem = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.6, 22, 10), new THREE.MeshStandardMaterial({ color: 0xe4dcc4 }));
     mem.position.set(0, 11, -30); mem.castShadow = true; g2.add(mem);
     g2.rotation.y = rad(20); lm.add(g2);
+  }
+  // Chhattar Manzil
+  {
+    const p = G(26.8527, 80.9310); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(12);
+    g2.add(box(44, 13, 24, 0xe0d8c2, 0, 0, 0, { cast: true }));
+    const d = new THREE.Mesh(new THREE.SphereGeometry(8.5, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf0ead8, roughness: 0.6 }));
+    d.position.set(0, 13, 0); d.castShadow = true; g2.add(d);
+    g2.add(box(2, 6, 2, 0xf4efe0, 0, 21, 0));
+    lm.add(g2);
+  }
+  // Safed Baradari
+  {
+    const p = G(26.8497, 80.9285); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(10);
+    g2.add(box(46, 11, 22, 0xf2eee2, 0, 0, 0, { cast: true }));
+    for (let i = 0; i < 6; i++) {
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(4, 7, 0.5), new THREE.MeshStandardMaterial({ color: 0x2c2620 }));
+      arch.position.set(-17.5 + i * 7, 4, -11.2); g2.add(arch);
+    }
+    lm.add(g2);
   }
   // La Martiniere College (Constantia)
   {
@@ -306,6 +379,15 @@ export function buildWorld(scene, quality) {
     g2.add(box(84, 18, 30, 0xe3ddcc, 0, 2, 0, { cast: true }));
     const d = new THREE.Mesh(new THREE.SphereGeometry(8, 12, 8), new THREE.MeshStandardMaterial({ color: 0xe8e2d2 }));
     d.position.set(0, 20, 0); g2.add(d); lm.add(g2);
+  }
+  // KD Singh Babu Stadium
+  {
+    const p = G(26.8450, 80.9395); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(15);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(58, 66, 12, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 0.8, side: THREE.DoubleSide }));
+    bowl.position.y = 6; bowl.castShadow = true; g2.add(bowl);
+    const field = new THREE.Mesh(new THREE.CircleGeometry(52, 24), new THREE.MeshStandardMaterial({ color: 0x4e7a38, roughness: 1 }));
+    field.rotation.x = -Math.PI / 2; field.position.y = 1; g2.add(field);
+    lm.add(g2);
   }
   // Ambedkar Memorial Park
   {
@@ -327,7 +409,7 @@ export function buildWorld(scene, quality) {
   }
   // Ekana Cricket Stadium
   {
-    const p = G(26.8753, 81.0064); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(18);
+    const p = G(26.8490, 81.0040); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(18);
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(120, 132, 26, 36, 1, true), new THREE.MeshStandardMaterial({ color: 0xdcd6c6, roughness: 0.8, side: THREE.DoubleSide }));
     bowl.position.y = 13; bowl.castShadow = true; g2.add(bowl);
     const field = new THREE.Mesh(new THREE.CircleGeometry(108, 30), new THREE.MeshStandardMaterial({ color: 0x4e7a38, roughness: 1 }));
@@ -346,102 +428,122 @@ export function buildWorld(scene, quality) {
     const domeM = new THREE.MeshStandardMaterial({ color: 0xe0d0a8, roughness: 0.75 });
     const dm = new THREE.Mesh(new THREE.SphereGeometry(9, 14, 10), domeM); dm.position.set(0, 21, 0); dm.castShadow = true; g2.add(dm);
     for (const dx of [-50, -25, 25, 50]) { const d = new THREE.Mesh(new THREE.SphereGeometry(4.5, 10, 8), domeM); d.position.set(dx, 22.5, 0); g2.add(d); }
+    for (const dz of [-38, -52]) g2.add(box(220, 7, 10, 0xb7a685, 0, 0, dz, { cast: true }));
+    lm.add(g2);
+  }
+  // Lucknow University campus
+  {
+    const p = G(26.8680, 80.9350); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
+    g2.add(box(320, 0.6, 220, 0x6f8f4e, 0, 0, 0));
+    g2.add(box(40, 14, 18, 0xd3c8a8, -60, 0.6, -30, { cast: true }));
+    g2.add(box(30, 11, 16, 0xc9bfa2, 40, 0.6, 20, { cast: true }));
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.6, 26, 10), new THREE.MeshStandardMaterial({ color: 0xd8cdb0, roughness: 0.8 }));
+    tower.position.set(0, 13, -50); tower.castShadow = true; g2.add(tower);
+    lm.add(g2);
+  }
+  // Sushant Golf City clubhouse
+  {
+    const p = G(26.7830, 80.9450); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
+    g2.add(box(420, 0.5, 380, 0x5f8a44, 0, 0, 0));
+    g2.add(box(34, 10, 18, 0xe6ddc4, 40, 0.5, 0, { cast: true }));
     lm.add(g2);
   }
 
-  // ---------- AIRPORT VOKN ----------
+  // ---------- AIRPORT VILK ----------
   const ap = new THREE.Group(); grp.add(ap);
   const R = CFG.RWY;
-  // Runway with full markings
-  const rw = tex(1024, 2048, (c) => {
-    c.fillStyle = '#3d3f41'; c.fillRect(0, 0, 1024, 2048);
-    for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(${20 + Math.random() * 40 | 0},${20 + Math.random() * 40 | 0},${22 + Math.random() * 40 | 0},0.25)`; c.fillRect(Math.random() * 1024, Math.random() * 2048, 30, 8); }
-    c.fillStyle = '#4a4c4e';
-    // rubber near both touchdown zones
-    for (let i = 0; i < 400; i++) { c.fillStyle = 'rgba(30,30,32,0.5)'; c.fillRect(240 + Math.random() * 544, 120 + Math.random() * 260, 14, 40); c.fillRect(240 + Math.random() * 544, 1668 + Math.random() * 260, 14, 40); }
-    c.strokeStyle = '#e8e6e0'; c.lineWidth = 8;
-    c.strokeRect(90, 4, 844, 2040); // edges
-    // centerline dashes
+  // Runway 09/27 - 2744 m x 45 m, full ICAO markings (canvas u = runway length)
+  const rw = tex(2048, 256, (c) => {
+    c.fillStyle = '#3d3f41'; c.fillRect(0, 0, 2048, 256);
+    for (let i = 0; i < 700; i++) { c.fillStyle = `rgba(${20 + Math.random() * 40 | 0},${20 + Math.random() * 40 | 0},${22 + Math.random() * 40 | 0},0.22)`; c.fillRect(Math.random() * 2048, Math.random() * 256, 24, 6); }
+    for (let i = 0; i < 320; i++) { c.fillStyle = 'rgba(24,24,26,0.5)'; c.fillRect(300 + Math.random() * 260, 70 + Math.random() * 116, 12, 20); c.fillRect(1480 + Math.random() * 260, 70 + Math.random() * 116, 12, 20); }
     c.fillStyle = '#e8e6e0';
-    for (let y = 60; y < 2000; y += 100) c.fillRect(504, y, 16, 60);
-    // threshold piano keys both ends
-    for (let i = 0; i < 8; i++) { c.fillRect(140 + i * 100, 14, 60, 110); c.fillRect(140 + i * 100, 1924, 60, 110); }
-    // aiming point + TDZ marks
-    for (const y of [300, 1740]) { c.fillRect(300, y, 90, 46); c.fillRect(634, y, 90, 46); }
-    for (let i = 0; i < 3; i++) { c.fillRect(400, 220 + i * 55, 224, 22); c.fillRect(400, 1806 - i * 55, 224, 22); }
-    c.font = 'bold 110px Arial'; c.textAlign = 'center';
-    c.save(); c.translate(512, 150); c.rotate(Math.PI); c.fillText('27', 0, 0); c.restore();
-    c.fillText('09', 512, 1958);
+    c.fillRect(0, 10, 2048, 5); c.fillRect(0, 241, 2048, 5);
+    for (let x = 130; x < 1920; x += 38) c.fillRect(x, 125, 23, 6);
+    for (let i = 0; i < 12; i++) { c.fillRect(14, 18 + i * 19, 26, 11); c.fillRect(2008, 18 + i * 19, 26, 11); }
+    for (const bx of [214, 1806]) { c.fillRect(bx, 62, 34, 28); c.fillRect(bx, 166, 34, 28); }
+    for (const bx of [420, 570, 1478, 1628]) { c.fillRect(bx, 88, 24, 14); c.fillRect(bx, 154, 24, 14); }
+    c.font = 'bold 60px Arial'; c.textAlign = 'center';
+    c.save(); c.translate(110, 128); c.rotate(Math.PI / 2); c.fillText('09', 0, 0); c.restore();
+    c.save(); c.translate(1938, 128); c.rotate(-Math.PI / 2); c.fillText('27', 0, 0); c.restore();
   });
   rw.anisotropy = 8;
-  const rwMesh = new THREE.Mesh(new THREE.BoxGeometry(R.x1 - R.x0 + 120, 0.5, R.w), [
-    new THREE.MeshStandardMaterial({ color: 0x4a4c4e }), new THREE.MeshStandardMaterial({ color: 0x4a4c4e }),
-    new THREE.MeshStandardMaterial({ color: 0x3f4143 }), new THREE.MeshStandardMaterial({ color: 0x3f4143 }),
-    new THREE.MeshStandardMaterial({ map: rw, roughness: 0.94 }), new THREE.MeshStandardMaterial({ color: 0x4a4c4e }),
-  ]);
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0x4a4c4e });
+  const rwMesh = new THREE.Mesh(new THREE.BoxGeometry(R.x1 - R.x0 + 120, 0.5, R.w),
+    [sideMat, sideMat, new THREE.MeshStandardMaterial({ map: rw, roughness: 0.94 }), sideMat, sideMat, sideMat]);
   rwMesh.position.set((R.x0 + R.x1) / 2, 0.25, 0); rwMesh.receiveShadow = true; ap.add(rwMesh);
+  for (const ex of [R.x0 - 90, R.x1 + 90]) {
+    const bp = new THREE.Mesh(new THREE.BoxGeometry(140, 0.15, 56), new THREE.MeshStandardMaterial({ color: 0x55554f, roughness: 1 }));
+    bp.position.set(ex, 0.08, 0); bp.receiveShadow = true; ap.add(bp);
+  }
   const rwLen = R.x1 - R.x0;
-  // Taxiway A (parallel) + connectors
-  const twTex = tex(64, 512, (c) => { c.fillStyle = '#43454a'; c.fillRect(0, 0, 64, 512); c.fillStyle = '#d8b23a'; c.fillRect(30, 0, 4, 512); }, { repeat: [1, 24] });
-  const twMat = new THREE.MeshStandardMaterial({ map: twTex, roughness: 0.95 });
   const plainTw = new THREE.MeshStandardMaterial({ color: 0x43454a, roughness: 0.95 });
-  const addTw = (x, z, w, l) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(l, 0.4, w), plainTw);
+  const addTw = (x, z, w, l, alongZ = false) => {
+    const m = new THREE.Mesh(alongZ ? new THREE.BoxGeometry(w, 0.4, l) : new THREE.BoxGeometry(l, 0.4, w), plainTw);
     m.position.set(x, 0.2, z); m.receiveShadow = true; ap.add(m);
-    const ln = new THREE.Mesh(new THREE.PlaneGeometry(l, 1.1), new THREE.MeshStandardMaterial({ color: 0xd8b23a, roughness: 0.8 }));
+    const ln = new THREE.Mesh(alongZ ? new THREE.PlaneGeometry(1.1, l) : new THREE.PlaneGeometry(l, 1.1), new THREE.MeshStandardMaterial({ color: 0xd8b23a, roughness: 0.8 }));
     ln.rotation.x = -Math.PI / 2; ln.position.set(x, 0.42, z); ap.add(ln);
     return m;
   };
-  addTw((R.x0 + R.x1) / 2, CFG.TWY_Z, 23, rwLen - 100);                       // A
-  for (const [cx, cz, w, l] of [[R.x0 + 120, -100, 23, 200], [-600, -100, 23, 200], [400, -100, 23, 200], [1450, -100, 23, 200]])
-    addTw(cx, cz, w, l);                                                       // B1 B2 B3 B4
-  addTw(0, -490, 23, 300); addTw(800, -490, 23, 300);                          // C1 C2 to apron
-  // Apron slab with stand markings
+  addTw((R.x0 + R.x1) / 2, CFG.TWY_Z, 23, rwLen - 100);
+  for (const cx of [R.x0 + 120, -600, 200, 1250]) addTw(cx, 115, 23, 230, true);
+  addTw(0, 515, 23, 570, true); addTw(800, 515, 23, 570, true);
+  // Apron slab with stand lead-in markings (u = x, v = z; canvas top = north)
   const apTex = tex(1024, 512, (c) => {
     c.fillStyle = '#8d8d88'; c.fillRect(0, 0, 1024, 512);
     for (let i = 0; i < 200; i++) { c.fillStyle = `rgba(70,70,68,0.3)`; c.fillRect(Math.random() * 1024, Math.random() * 512, 40, 20); }
     c.strokeStyle = '#d8b23a'; c.lineWidth = 5;
     CFG.STANDS.forEach((sx, i) => {
-      const px = (sx + 600) / 1600 * 1024;
-      c.strokeRect(px - 60, 60, 120, 380);
-      c.fillStyle = '#e6e4da'; c.font = 'bold 44px Arial'; c.textAlign = 'center';
-      c.fillText('A' + (i + 1), px, 50);
-      c.beginPath(); c.moveTo(px, 60); c.lineTo(px, 440); c.setLineDash([26, 20]); c.stroke(); c.setLineDash([]);
+      const px = (sx + 700) / 1800 * 1024;
+      c.strokeRect(px - 34, 90, 68, 250);
+      c.fillStyle = '#e6e4da'; c.font = 'bold 30px Arial'; c.textAlign = 'center';
+      c.fillText('A' + (i + 1), px, 78);
+      c.beginPath(); c.moveTo(px, 8); c.lineTo(px, 340); c.setLineDash([16, 12]); c.stroke(); c.setLineDash([]);
+      c.strokeStyle = '#c03030'; c.beginPath(); c.moveTo(px - 30, 340); c.lineTo(px + 30, 340); c.stroke();
+      c.strokeStyle = '#d8b23a';
     });
     c.strokeStyle = '#e6e4da'; c.lineWidth = 8;
-    c.beginPath(); c.moveTo(0, 470); c.lineTo(1024, 470); c.stroke(); // service road
+    c.beginPath(); c.moveTo(0, 475); c.lineTo(1024, 475); c.stroke();
   });
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(1800, 0.4, 560), [new THREE.MeshStandardMaterial({ color: 0x8d8d88 }), new THREE.MeshStandardMaterial({ color: 0x8d8d88 }), new THREE.MeshStandardMaterial({ color: 0x8d8d88 }), new THREE.MeshStandardMaterial({ color: 0x8d8d88 }), new THREE.MeshStandardMaterial({ map: apTex, roughness: 0.92 }), new THREE.MeshStandardMaterial({ color: 0x8d8d88 })]);
+  const apronSide = new THREE.MeshStandardMaterial({ color: 0x8d8d88 });
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(1800, 0.4, 560),
+    [apronSide, apronSide, new THREE.MeshStandardMaterial({ map: apTex, roughness: 0.92 }), apronSide, apronSide, apronSide]);
   apron.position.set(200, 0.2, CFG.APRON_Z); apron.receiveShadow = true; ap.add(apron);
-  // Terminal T (glass front)
+  // Terminal T2 (international, glass front faces the apron) + older T1
   const glassTex = tex(1024, 256, (c) => {
     c.fillStyle = '#5c6e7e'; c.fillRect(0, 0, 1024, 256);
-    for (let x = 0; x < 1024; x += 42) { c.fillStyle = 'rgba(30,40,52,0.55)'; c.fillRect(x + 4, 10, 34, 236); }
+    for (let x = 0; x < 1024; x += 42) { c.fillStyle = 'rgba(30,40,52,0.55)'; c.fillRect(x + 4, 34, 34, 222); }
     c.fillStyle = 'rgba(255,255,255,0.14)';
-    for (let x = 0; x < 1024; x += 42) c.fillRect(x + 4, 10, 12, 236);
-    c.fillStyle = '#20262c'; c.fillRect(0, 0, 1024, 22);
-    c.fillStyle = '#e8e2d2'; c.font = 'bold 34px Arial'; c.textAlign = 'center';
-    c.fillText('L U C K N O W   I N T E R N A T I O N A L   A I R P O R T   -   V O K N', 512, 20);
+    for (let x = 0; x < 1024; x += 42) c.fillRect(x + 4, 34, 12, 222);
+    c.fillStyle = '#20262c'; c.fillRect(0, 0, 1024, 26);
+    c.fillStyle = '#e8e2d2'; c.font = 'bold 26px Arial'; c.textAlign = 'center';
+    c.fillText('C H A U D H A R Y   C H A R A N   S I N G H   I N T L   ·   L U C K N O W   ·   V I L K', 512, 20);
   });
-  const term = new THREE.Mesh(new THREE.BoxGeometry(1250, 24, 80), [
-    new THREE.MeshStandardMaterial({ color: 0xb8b2a4 }), new THREE.MeshStandardMaterial({ color: 0xb8b2a4 }),
-    new THREE.MeshStandardMaterial({ color: 0x9aa0a6 }), new THREE.MeshStandardMaterial({ color: 0x9aa0a6 }),
-    new THREE.MeshStandardMaterial({ map: glassTex, roughness: 0.3, metalness: 0.5, emissive: 0x223140, emissiveIntensity: 0.5 }),
-    new THREE.MeshStandardMaterial({ color: 0xb8b2a4 }),
-  ]);
-  term.position.set(150, 12, -1080); term.castShadow = true; ap.add(term);
-  ap.add(box(1290, 1.2, 100, 0x8f897c, 150, 24, -1080)); // roof cap
-  // Control tower
+  const tSide = new THREE.MeshStandardMaterial({ color: 0xb8b2a4 });
+  const term = new THREE.Mesh(new THREE.BoxGeometry(1250, 24, 80),
+    [tSide, tSide, tSide, tSide, tSide, new THREE.MeshStandardMaterial({ map: glassTex, roughness: 0.3, metalness: 0.5, emissive: 0x223140, emissiveIntensity: 0.5 })]);
+  term.position.set(150, 12, 1080); term.castShadow = true; ap.add(term);
+  ap.add(box(1290, 1.2, 100, 0x8f897c, 150, 24, 1080));
+  const t1 = new THREE.Mesh(new THREE.BoxGeometry(420, 16, 46), [tSide, tSide, tSide, tSide, tSide, new THREE.MeshStandardMaterial({ map: glassTex, roughness: 0.35, metalness: 0.4 })]);
+  t1.position.set(-620, 8, 1085); t1.castShadow = true; ap.add(t1);
+  ap.add(box(450, 1, 62, 0x8f897c, -620, 16, 1085));
+  // Control tower + rotating radar + beacon
   const twr = new THREE.Group(); twr.position.set(CFG.TOWER.x, 0, CFG.TOWER.z);
-  const t1 = new THREE.Mesh(new THREE.CylinderGeometry(5, 6.5, 34, 12), new THREE.MeshStandardMaterial({ color: 0xcac4b4, roughness: 0.8 }));
-  t1.position.y = 17; t1.castShadow = true; twr.add(t1);
+  const t1c = new THREE.Mesh(new THREE.CylinderGeometry(5, 6.5, 34, 12), new THREE.MeshStandardMaterial({ color: 0xcac4b4, roughness: 0.8 }));
+  t1c.position.y = 17; t1c.castShadow = true; twr.add(t1c);
   const cab = new THREE.Mesh(new THREE.CylinderGeometry(9, 7.5, 8, 12), new THREE.MeshStandardMaterial({ color: 0x37414d, roughness: 0.3, metalness: 0.6, emissive: 0x1c2530, emissiveIntensity: 0.6 }));
   cab.position.y = 38; twr.add(cab);
   twr.add(box(20, 2, 20, 0x8f897c, 0, 42, 0));
   const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 10, 6), new THREE.MeshStandardMaterial({ color: 0x999999 }));
   ant.position.y = 48; twr.add(ant);
+  const radar = new THREE.Group(); radar.position.set(0, 52, 0);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), new THREE.MeshStandardMaterial({ color: 0xdcdcd8, roughness: 0.5, side: THREE.DoubleSide }));
+  dish.rotation.x = Math.PI / 2.6; radar.add(dish);
+  twr.add(radar);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 8), new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffa028, emissiveIntensity: 1.5 }));
+  beacon.position.set(6, 47.6, 0); twr.add(beacon);
   ap.add(twr);
-  // Jet bridges (A1, A3, A5) + parked retracted at A2
+  // Jet bridges (corridor runs from terminal toward the apron)
   const bridgeAt = (sx, deployed) => {
     const b = new THREE.Group();
     const corr = box(38, 4.2, 5, 0x9aa2ab, 0, 7.5, 0, { cast: true });
@@ -450,39 +552,34 @@ export function buildWorld(scene, quality) {
     rot.position.set(-26, 6, 0); b.add(rot);
     const cab2 = box(10, 5, 6, 0x9aa2ab, 20, 5.2, 0, { cast: true });
     b.add(cab2);
-    b.position.set(sx, 0, -1010);
-    if (deployed) { b.rotation.y = rad(-8); b.position.z = -990; }
-    else { b.rotation.y = rad(24); b.position.z = -1035; }
+    if (deployed) { b.rotation.y = rad(96); b.position.set(sx, 0, 1005); }
+    else { b.rotation.y = rad(124); b.position.set(sx, 0, 1032); }
     ap.add(b); return b;
   };
   bridgeAt(CFG.STANDS[0], true); bridgeAt(CFG.STANDS[2], true); bridgeAt(CFG.STANDS[4], true); bridgeAt(CFG.STANDS[1], false);
-  // ILS + PAPI + approach lights
+  // ILS + PAPI + approach lights (RWY 27: localizer west, array east of x1)
   const locArr = new THREE.Group(); locArr.position.set(R.x0 - 150, 0, 0);
   for (let i = 0; i < 14; i++) locArr.add(box(0.6, 12, 0.6, 0x7d7d7d, 0, 0, i * 3 - 20));
   ap.add(locArr);
-  const gs = box(2, 8, 2, 0x8a8a8a, 1050, 0, -120); ap.add(gs);
-  // PAPI (updatable)
+  ap.add(box(2, 8, 2, 0x8a8a8a, 1150, 0, 160));
   const papiMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   const papis = [];
   for (let i = 0; i < 4; i++) {
     const l = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.9), papiMat());
-    l.position.set(1050 + i * 5, 1.2, 58); ap.add(l); papis.push(l);
+    l.position.set(1020 + i * 5, 1.2, 58); ap.add(l); papis.push(l);
   }
   const papiL = [];
   for (let i = 0; i < 4; i++) {
     const l = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.9), papiMat());
-    l.position.set(-1150 - i * 5, 1.2, -58); ap.add(l); papiL.push(l);
+    l.position.set(-1020 - i * 5, 1.2, -58); ap.add(l); papiL.push(l);
   }
-  // approach lights runway 27 (east of x1)
   const alMat = new THREE.MeshBasicMaterial({ color: 0xfff6d8, toneMapped: false });
   for (let i = 1; i <= 14; i++) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(6, 0.5, 0.6), alMat);
     b.position.set(R.x1 + i * 60, 1, 0); ap.add(b);
     if (i === 5) for (let k = -4; k <= 4; k++) { const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 10), alMat); c2.position.set(R.x1 + i * 60, 1, k * 15); ap.add(c2); }
   }
-  // runway/taxiway edge lights (instanced)
   const lgGeo = new THREE.SphereGeometry(0.5, 6, 5);
-  const lights = { rw: [], twy: [] };
   const edgeMat = new THREE.MeshBasicMaterial({ color: 0xfff9e8, toneMapped: false });
   const blueMat = new THREE.MeshBasicMaterial({ color: 0x2a6cff, toneMapped: false });
   const grnMat = new THREE.MeshBasicMaterial({ color: 0x27e06a, toneMapped: false });
@@ -494,7 +591,6 @@ export function buildWorld(scene, quality) {
       if (li < nL) { m4.makeTranslation(x, 0.7, zz); lMesh.setMatrixAt(li++, m4); }
     }
   }
-  // threshold lights green (27) / red-ish
   const lGrn = new THREE.InstancedMesh(lgGeo, grnMat, 30);
   let gi = 0;
   for (let k = -21; k <= 21; k += 3) { m4.makeTranslation(R.x1 + 2, 0.7, k); lGrn.setMatrixAt(gi++, m4); }
@@ -503,7 +599,7 @@ export function buildWorld(scene, quality) {
   for (let x = R.x0 + 40; x < R.x1; x += 90) for (const zz of [CFG.TWY_Z - 12, CFG.TWY_Z + 12]) { if (biL < 120) { m4.makeTranslation(x, 0.7, zz); lBlue.setMatrixAt(biL++, m4); } }
   ap.add(lMesh, lGrn, lBlue);
   // windsock
-  const sock = new THREE.Group(); sock.position.set(-1200, 0, -90);
+  const sock = new THREE.Group(); sock.position.set(-1200, 0, 90);
   sock.add(box(0.5, 10, 0.5, 0xcccccc, 0, 0, 0));
   const cone = new THREE.Mesh(new THREE.ConeGeometry(1.2, 6, 8), new THREE.MeshStandardMaterial({ color: 0xe07020, roughness: 0.7 }));
   cone.rotation.z = Math.PI / 2; cone.position.set(3, 9.8, 0); sock.add(cone);
@@ -512,14 +608,24 @@ export function buildWorld(scene, quality) {
   const hpTex = tex(256, 256, (c) => { c.fillStyle = '#3d3f41'; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#e8e6e0'; c.lineWidth = 10; c.beginPath(); c.arc(128, 128, 104, 0, 7); c.stroke(); c.font = 'bold 140px Arial'; c.fillStyle = '#e8e6e0'; c.textAlign = 'center'; c.fillText('H', 128, 180); });
   const hp = new THREE.Mesh(new THREE.BoxGeometry(30, 0.4, 30), new THREE.MeshStandardMaterial({ map: hpTex, roughness: 0.9 }));
   hp.position.set(CFG.HELIPAD.x, 0.3, CFG.HELIPAD.z); ap.add(hp);
+  // fuel farm + perimeter fence
+  for (let i = 0; i < 3; i++) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 10, 14), new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.5, metalness: 0.3 }));
+    tank.position.set(840 + i * 44, 5, 1150); tank.castShadow = true; ap.add(tank);
+  }
+  const fenceMat = new THREE.MeshStandardMaterial({ color: 0x9a9a94, roughness: 0.9 });
+  const fenceN = new THREE.Mesh(new THREE.BoxGeometry(3560, 2.2, 0.4), fenceMat); fenceN.position.set(0, 1.1, -200); ap.add(fenceN);
+  const fenceS = new THREE.Mesh(new THREE.BoxGeometry(3560, 2.2, 0.4), fenceMat); fenceS.position.set(0, 1.1, 1700); ap.add(fenceS);
+  const fenceW = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.2, 1900), fenceMat); fenceW.position.set(-1780, 1.1, 750); ap.add(fenceW);
+  const fenceE = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.2, 1900), fenceMat); fenceE.position.set(1780, 1.1, 750); ap.add(fenceE);
 
-  // ---------- STATIC PARKED AIRCRAFT ----------
+  // ---------- STATIC PARKED AIRCRAFT (nose-in facing the terminal) ----------
   const parked = [];
   try {
-    const s1 = buildAircraft('a320', { staticP: true }); s1.group.position.set(CFG.STANDS[0], 0, CFG.APRON_Z - 60); s1.group.rotation.y = rad(0); grp.add(s1.group); parked.push(s1);
-    const s2 = buildAircraft('a380', { staticP: true }); s2.group.position.set(CFG.STANDS[2], 0, CFG.APRON_Z - 70); grp.add(s2.group); parked.push(s2);
-    const s3 = buildAircraft('a320', { staticP: true }); s3.group.position.set(CFG.STANDS[3], 0, CFG.APRON_Z - 60); grp.add(s3.group); parked.push(s3);
-    const s4 = buildAircraft('g650', { staticP: true }); s4.group.position.set(CFG.STANDS[4], 0, CFG.APRON_Z - 55); grp.add(s4.group); parked.push(s4);
+    const s1 = buildAircraft('a320', { staticP: true }); s1.group.position.set(CFG.STANDS[0], 0, CFG.APRON_Z - 60); s1.group.rotation.y = Math.PI; grp.add(s1.group); parked.push(s1);
+    const s2 = buildAircraft('a380', { staticP: true }); s2.group.position.set(CFG.STANDS[5], 0, CFG.APRON_Z - 70); s2.group.rotation.y = Math.PI; grp.add(s2.group); parked.push(s2);
+    const s3 = buildAircraft('a320', { staticP: true }); s3.group.position.set(CFG.STANDS[6], 0, CFG.APRON_Z - 60); s3.group.rotation.y = Math.PI; grp.add(s3.group); parked.push(s3);
+    const s4 = buildAircraft('g650', { staticP: true }); s4.group.position.set(CFG.STANDS[4], 0, CFG.APRON_Z - 55); s4.group.rotation.y = Math.PI; grp.add(s4.group); parked.push(s4);
   } catch (e) { console.warn('static aircraft fail', e); }
 
   // ---------- GROUND LIFE: vehicles, crew, chocks ----------
@@ -559,7 +665,7 @@ export function buildWorld(scene, quality) {
     const g2 = new THREE.Group();
     g2.add(box(11, 3.4, 2.8, 0xe6e6e2, 0, 0.9, 0, { cast: true }));
     g2.add(box(10.8, 1.4, 2.85, 0x2c3844, 0, 2.2, 0));
-    g2.position.set(240, 0, -1045); grp.add(g2); veh.bus = { g: g2, mode: 'idle' };
+    g2.position.set(240, 0, 1045); grp.add(g2); veh.bus = { g: g2, mode: 'idle' };
   }
   // marshaller
   {
@@ -575,7 +681,7 @@ export function buildWorld(scene, quality) {
     g2.position.set(0, 0, -100000);
     grp.add(g2); veh.marsh = { g: g2, armL, armR, mode: 'hidden', t: 0 };
   }
-  // chocks + cones + GPU cart near player stand (repositioned on flight init)
+  // chocks + cones + GPU cart near player stand
   {
     const ch = new THREE.Group();
     ch.add(box(0.5, 0.5, 1.2, 0xe0b520, -1.2, 0, -1.6));
@@ -599,7 +705,6 @@ export function buildWorld(scene, quality) {
   const cars = new THREE.InstancedMesh(carGeo, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.4 }), nCars);
   const carData = [];
   const carCols = [0xd8d8d8, 0x22262c, 0xc0c8d0, 0x8a2a2a, 0x2a4a8a, 0xc8b060, 0x4a6a4a];
-  // precompute road param tables
   const roadTabs = DATA.roads.map(r => {
     const seg = []; let tot = 0;
     for (let i = 1; i < r.pts.length; i++) { const d = Math.hypot(r.pts[i].x - r.pts[i-1].x, r.pts[i].z - r.pts[i-1].z); seg.push(d); tot += d; }
@@ -617,14 +722,12 @@ export function buildWorld(scene, quality) {
   W = {
     grp, sun, sunTarget, sunDir, clouds, vehicles: veh, papis, papiL,
     update(dt, acPos) {
-      // sun follows player for stable shadows
       if (med) {
         sun.position.set(acPos.x + sunDir.x * 1200, sunDir.y * 1200, acPos.z + sunDir.z * 1200);
         sunTarget.position.set(acPos.x, 0, acPos.z);
       }
       sky.position.set(acPos.x, 0, acPos.z);
       for (const c2 of clouds) { c2.position.x += 3.2 * dt; if (c2.position.x > 21000) c2.position.x = -21000; }
-      // traffic
       const tt = S.t;
       for (let i = 0; i < nCars; i++) {
         const cd = carData[i];
@@ -641,9 +744,9 @@ export function buildWorld(scene, quality) {
         cars.setMatrixAt(i, m4);
       }
       cars.instanceMatrix.needsUpdate = true;
-      // windsock wave
       cone.rotation.x = Math.sin(tt * 2.2) * 0.14 - 0.25;
-      // marshaller wave
+      radar.rotation.y += dt * 0.7;
+      beacon.material.emissiveIntensity = Math.sin(tt * 3.2) > 0 ? 2.4 : 0.12;
       const M = veh.marsh;
       if (M.mode === 'waving') {
         M.t += dt * 3;
@@ -651,7 +754,6 @@ export function buildWorld(scene, quality) {
         M.armR.rotation.z = -0.9 - Math.sin(M.t + 1.4) * 0.5;
         M.armL.rotation.x = M.armR.rotation.x = 0;
       }
-      // vehicles follow scripted paths (set by systems.js)
       for (const key of ['fuelTruck', 'bag', 'tug']) {
         const vv = veh[key];
         if (vv.mode === 'move' && vv.path && vv.path.length) {
@@ -664,23 +766,21 @@ export function buildWorld(scene, quality) {
           }
         }
       }
-      // PAPI
       updatePapi(acPos);
     },
   };
   function updatePapi(pos) {
-    // runway 27 approach (from east)
     const set = (arr, angle) => {
       const th = [3.5, 3.2, 2.8, 2.5];
       arr.forEach((l, i) => { l.material.color.setHex(angle > th[i] ? 0xffffff : 0xff2a1a); });
     };
     if (pos.x > R.x1 && pos.x < R.x1 + 20000) {
       const d = pos.x - R.x1;
-      set(papis, deg(Math.atan2(S.agl, d)));
+      set(papis, Math.atan2(S.agl, d) * 180 / Math.PI);
     }
     if (pos.x < R.x0 && pos.x > R.x0 - 20000) {
       const d = R.x0 - pos.x;
-      set(papiL, deg(Math.atan2(S.agl, d)));
+      set(papiL, Math.atan2(S.agl, d) * 180 / Math.PI);
     }
   }
   return W;
