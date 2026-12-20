@@ -1,6 +1,6 @@
 // FLYX Lucknow - world builder: sky, terrain, real city layout, VILK airport, ground life
 import * as THREE from 'three';
-import { CFG, DATA, S, lerp, rad, geo, bus } from './g.js';
+import { CFG, DATA, S, lerp, clamp, rad, geo, bus } from './g.js';
 import { buildAircraft } from './aircraft.js';
 
 const G = geo;
@@ -103,44 +103,92 @@ export function buildWorld(scene, quality) {
   const cw = 4096, ch = 3072;
   const gx = x => (x - CFG.TX_X0) / TXW * cw, gz = z => (z - CFG.TZ0) / TXH * ch;
   const groundTex = tex(cw, ch, (c) => {
-    c.fillStyle = '#98a161'; c.fillRect(0, 0, cw, ch);
+    // base: Ganga-plain farmland all around Lucknow
+    c.fillStyle = '#9aa25f'; c.fillRect(0, 0, cw, ch);
     let rng = 12345; const rnd = () => (rng = (rng * 16807) % 2147483647) / 2147483647;
-    const cols = ['#a3a95e', '#b3a86a', '#8e9c55', '#b5b078', '#9aa26a', '#c2b380', '#86965a'];
-    for (let i = 0; i < 900; i++) {
-      const px = rnd() * cw, py = rnd() * ch, w = (60 + rnd() * 260) / TXW * cw, h = (50 + rnd() * 200) / TXH * ch;
-      c.fillStyle = cols[(rnd() * cols.length) | 0]; c.globalAlpha = 0.55;
-      c.fillRect(px, py, w, h);
+    // irregular field patchwork with field-track borders
+    const fieldCols = ['#a8a95c', '#b9ab68', '#8f9c55', '#b3b078', '#9ca56a', '#c4b27e', '#85955a', '#c9b26a', '#7f914e', '#ad9d64'];
+    for (let i = 0; i < 1400; i++) {
+      const px = rnd() * cw, py = rnd() * ch;
+      const w = (90 + rnd() * 320) / TXW * cw, h = (70 + rnd() * 240) / TXH * ch;
+      c.save(); c.translate(px, py); c.rotate((rnd() - 0.5) * 0.5);
+      c.fillStyle = fieldCols[(rnd() * fieldCols.length) | 0]; c.globalAlpha = 0.5 + rnd() * 0.25;
+      c.fillRect(-w / 2, -h / 2, w, h);
+      c.strokeStyle = 'rgba(118,108,70,0.3)'; c.lineWidth = 1; c.strokeRect(-w / 2, -h / 2, w, h);
+      c.restore();
     }
     c.globalAlpha = 1;
+    // scattered villages / hamlets in the fields
+    c.fillStyle = 'rgba(158,142,120,0.8)';
+    for (let i = 0; i < 120; i++) {
+      const px = rnd() * cw, py = rnd() * ch, s = (30 + rnd() * 90) / TXW * cw;
+      c.beginPath(); c.arc(px, py, s, 0, 7); c.fill();
+    }
+    // urban districts - fabric differs between the old city and planned areas
+    const oldCity = { Chowk: 1, Aminabad: 1, Charbagh: 1, Aishbagh: 1, Alambagh: 0.8 };
     for (const cl of DATA.clusters) {
       const cx = gx(cl.x), cz = gz(cl.z), rr = cl.r / TXW * cw * 1.35;
-      const grd = c.createRadialGradient(cx, cz, rr * 0.15, cx, cz, rr);
-      grd.addColorStop(0, 'rgba(164,158,148,0.95)'); grd.addColorStop(0.75, 'rgba(160,154,144,0.72)'); grd.addColorStop(1, 'rgba(160,154,144,0)');
+      const old = oldCity[cl.n] || 0;
+      const grd = c.createRadialGradient(cx, cz, rr * 0.12, cx, cz, rr);
+      grd.addColorStop(0, old ? 'rgba(170,150,128,0.97)' : 'rgba(166,160,150,0.95)');
+      grd.addColorStop(0.7, old ? 'rgba(166,148,126,0.8)' : 'rgba(160,154,146,0.75)');
+      grd.addColorStop(1, 'rgba(160,154,144,0)');
       c.fillStyle = grd; c.beginPath(); c.arc(cx, cz, rr, 0, 7); c.fill();
-      c.strokeStyle = 'rgba(120,118,112,0.5)'; c.lineWidth = 1;
-      const step = 170 / TXW * cw;
-      for (let x = cx - rr; x <= cx + rr; x += step) { c.beginPath(); c.moveTo(x, cz - rr); c.lineTo(x, cz + rr); c.stroke(); }
-      for (let y = cz - rr; y <= cz + rr; y += step) { c.beginPath(); c.moveTo(cx - rr, y); c.lineTo(cx + rr, y); c.stroke(); }
+      const step = (old ? 90 : 150) / TXW * cw;
+      const bw = (old ? 62 : 100) / TXW * cw, bh = (old ? 62 : 100) / TXH * ch;
+      for (let x = cx - rr; x <= cx + rr; x += step) for (let y = cz - rr; y <= cz + rr; y += step) {
+        if (Math.hypot(x - cx, y - cz) > rr) continue;
+        const t = rnd();
+        c.fillStyle = old ? `rgba(${150 + t * 40 | 0},${112 + t * 30 | 0},${92 + t * 26 | 0},0.75)` : `rgba(${152 + t * 26 | 0},${150 + t * 22 | 0},${142 + t * 18 | 0},0.72)`;
+        c.fillRect(x, y, bw * (0.55 + rnd() * 0.4), bh * (0.55 + rnd() * 0.4));
+        if (!old && rnd() < 0.2) { c.fillStyle = 'rgba(96,124,72,0.5)'; c.fillRect(x, y, bw * 0.5, bh * 0.5); }
+      }
     }
+    // big green assets: Kukrail forest, golf, parks, university, gardens
+    const greens = [
+      [26.8850, 81.0450, 1650, 'rgba(56,88,46,0.95)'],
+      [26.8850, 81.0450, 900, 'rgba(66,102,52,0.9)'],
+      [26.7830, 80.9450, 1000, 'rgba(72,110,48,0.95)'],
+      [26.8680, 80.9350, 520, 'rgba(84,118,56,0.92)'],
+      [26.8786, 81.0125, 420, 'rgba(76,112,52,0.92)'],
+      [26.8570, 81.0170, 320, 'rgba(90,122,58,0.9)'],
+      [26.8533, 80.9345, 260, 'rgba(80,114,54,0.9)'],
+      [26.8509, 80.9415, 170, 'rgba(88,120,56,0.9)'],
+      [26.8780, 80.9330, 190, 'rgba(88,120,56,0.9)'],
+    ];
+    for (const [la, lo, rr2, col2] of greens) {
+      const p2 = geo(la, lo);
+      const grd2 = c.createRadialGradient(gx(p2.x), gz(p2.z), rr2 * 0.1, gx(p2.x), gz(p2.z), rr2 / TXW * cw);
+      grd2.addColorStop(0, col2); grd2.addColorStop(1, 'rgba(80,116,52,0)');
+      c.fillStyle = grd2; c.beginPath(); c.arc(gx(p2.x), gz(p2.z), rr2 / TXW * cw, 0, 7); c.fill();
+    }
+    // Gomti green belt + river + lakes
     c.lineCap = 'round'; c.lineJoin = 'round';
-    c.strokeStyle = '#4d7f9d'; c.lineWidth = 100 / TXW * cw;
+    c.strokeStyle = 'rgba(94,124,64,0.55)'; c.lineWidth = 260 / TXW * cw;
     c.beginPath(); DATA.river.forEach((p, i) => i ? c.lineTo(gx(p.x), gz(p.z)) : c.moveTo(gx(p.x), gz(p.z))); c.stroke();
+    c.strokeStyle = '#4d7f9d'; c.lineWidth = 100 / TXW * cw; c.stroke();
     c.strokeStyle = '#5d8dab'; c.lineWidth = 70 / TXW * cw; c.stroke();
     for (const lk of DATA.lakes) { c.fillStyle = '#4d7f9d'; c.beginPath(); c.ellipse(gx(lk.x), gz(lk.z), lk.rx / TXW * cw, lk.ry / TXH * ch, 0, 0, 7); c.fill(); }
-    const kf = geo(26.8850, 81.0450);
-    const kg = c.createRadialGradient(gx(kf.x), gz(kf.z), 5, gx(kf.x), gz(kf.z), 1600 / TXW * cw);
-    kg.addColorStop(0, 'rgba(58,92,50,0.95)'); kg.addColorStop(1, 'rgba(58,92,50,0)');
-    c.fillStyle = kg; c.beginPath(); c.arc(gx(kf.x), gz(kf.z), 1600 / TXW * cw, 0, 7); c.fill();
-    const glf = geo(26.7830, 80.9450);
-    const gg = c.createRadialGradient(gx(glf.x), gz(glf.z), 5, gx(glf.x), gz(glf.z), 950 / TXW * cw);
-    gg.addColorStop(0, 'rgba(74,112,50,0.95)'); gg.addColorStop(1, 'rgba(74,112,50,0)');
-    c.fillStyle = gg; c.beginPath(); c.arc(gx(glf.x), gz(glf.z), 950 / TXW * cw, 0, 7); c.fill();
-    const uni = geo(26.8680, 80.9350);
-    const ug = c.createRadialGradient(gx(uni.x), gz(uni.z), 5, gx(uni.x), gz(uni.z), 480 / TXW * cw);
-    ug.addColorStop(0, 'rgba(84,118,56,0.9)'); ug.addColorStop(1, 'rgba(84,118,56,0)');
-    c.fillStyle = ug; c.beginPath(); c.arc(gx(uni.x), gz(uni.z), 480 / TXW * cw, 0, 7); c.fill();
+    // whole road network painted in (visible from altitude like MSFS)
+    for (const r of DATA.roads) {
+      c.strokeStyle = r.maj ? 'rgba(120,116,108,0.9)' : 'rgba(126,122,114,0.55)';
+      c.lineWidth = Math.max(1.6, r.w * 1.7 / TXW * cw);
+      c.beginPath(); r.pts.forEach((p, i) => i ? c.lineTo(gx(p.x), gz(p.z)) : c.moveTo(gx(p.x), gz(p.z))); c.stroke();
+    }
+    // industrial bands (Aishbagh / Alambagh sheds)
+    for (const ip of [geo(26.8220, 80.9130), geo(26.8050, 80.9000)]) {
+      c.save(); c.translate(gx(ip.x), gz(ip.z)); c.rotate(0.4);
+      c.fillStyle = 'rgba(132,132,138,0.5)';
+      for (let i = 0; i < 24; i++) c.fillRect(-450 / TXW * cw + rnd() * 900 / TXW * cw, -300 / TXH * ch + rnd() * 600 / TXH * ch, (40 + rnd() * 120) / TXW * cw, (26 + rnd() * 60) / TXH * ch);
+      c.restore();
+    }
+    // airport plateau (lighter, kept clear of city fabric)
     c.fillStyle = '#9a998e'; c.fillRect(gx(-2100), gz(-600), 4000 / TXW * cw, 2400 / TXH * ch);
-    c.strokeStyle = '#6b655c'; c.lineWidth = 3;
+    c.fillStyle = 'rgba(96,96,92,0.5)'; c.fillRect(gx(-1800), gz(-260), 3600 / TXW * cw, 1960 / TXH * ch);
+    // railways with ballast band
+    c.strokeStyle = 'rgba(118,110,98,0.7)'; c.lineWidth = 16;
+    for (const rl of DATA.rail) { c.beginPath(); rl.forEach((p, i) => i ? c.lineTo(gx(p.x), gz(p.z)) : c.moveTo(gx(p.x), gz(p.z))); c.stroke(); }
+    c.strokeStyle = '#5c564c'; c.lineWidth = 3;
     for (const rl of DATA.rail) { c.beginPath(); rl.forEach((p, i) => i ? c.lineTo(gx(p.x), gz(p.z)) : c.moveTo(gx(p.x), gz(p.z))); c.stroke(); }
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(TXW, TXH), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96 }));
@@ -186,6 +234,18 @@ export function buildWorld(scene, quality) {
     const w = new THREE.Mesh(new THREE.CircleGeometry(1, 32), waterMat);
     w.scale.set(lk.rx, lk.ry, 1); w.rotation.x = -Math.PI / 2; w.position.set(lk.x, 0.24, lk.z); grp.add(w);
   }
+  // drifting sun glints on the water (MSFS-style sparkle)
+  const glintTex = tex(128, 32, (c) => {
+    for (let i = 0; i < 46; i++) {
+      const x = Math.random() * 128, y = Math.random() * 32, r2 = 1 + Math.random() * 2.2;
+      const gg2 = c.createRadialGradient(x, y, 0.2, x, y, r2 * 2.6);
+      gg2.addColorStop(0, 'rgba(255,244,210,0.85)'); gg2.addColorStop(1, 'rgba(255,244,210,0)');
+      c.fillStyle = gg2; c.beginPath(); c.arc(x, y, r2 * 2.6, 0, 7); c.fill();
+    }
+  });
+  glintTex.wrapS = glintTex.wrapT = THREE.RepeatWrapping; glintTex.repeat.set(26, 1);
+  const glintMat = new THREE.MeshBasicMaterial({ map: glintTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 });
+  grp.add(ribbon(DATA.river, 58, 0.3, glintMat, 0.012));
 
   // ---------- CITY BUILDINGS ----------
   const bpal = [0xc9c0b0, 0xbfae96, 0xa8a09a, 0xcbb69a, 0xb0a394, 0x9fb0b8, 0xc7b299];
@@ -247,7 +307,7 @@ export function buildWorld(scene, quality) {
 
   // ---------- TREES ----------
   if (hi) {
-    const nT = 1400;
+    const nT = 2600;
     const trunk = new THREE.CylinderGeometry(0.5, 0.7, 4, 5); trunk.translate(0, 2, 0);
     const crown = new THREE.SphereGeometry(3.6, 6, 5); crown.translate(0, 6.4, 0); crown.scale(1, 1.25, 1);
     const tr = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: 0x6b4f33, roughness: 1 }), nT);
@@ -264,9 +324,33 @@ export function buildWorld(scene, quality) {
       put(p.x + (rnd2() - 0.5) * 190, p.z + (rnd2() - 0.5) * 190);
     }
     for (let i = 0; i < 340 && ti < nT; i++) {
-      const parks = [G(26.8786, 81.0125), G(26.8570, 81.0170), G(26.8850, 81.0450), G(26.8780, 80.9330), G(26.7830, 80.9450), G(26.8680, 80.9350)];
+      const parks = [G(26.8786, 81.0125), G(26.8570, 81.0170), G(26.8850, 81.0450), G(26.8780, 80.9330), G(26.7830, 80.9450), G(26.8680, 80.9350), G(26.8533, 80.9345), G(26.8509, 80.9415)];
       const pk = parks[(rnd2() * parks.length) | 0];
       put(pk.x + (rnd2() - 0.5) * 800, pk.z + (rnd2() - 0.5) * 800);
+    }
+    // Kukrail forest block
+    const kf2 = G(26.8850, 81.0450);
+    for (let i = 0; i < 520 && ti < nT; i++) {
+      const a = rnd2() * Math.PI * 2, rr = Math.sqrt(rnd2());
+      put(kf2.x + Math.cos(a) * rr * 1150, kf2.z + Math.sin(a) * rr * 820);
+    }
+    // tree rows along the arterial roads
+    let rti = 0;
+    for (const r of DATA.roads) {
+      if (!r.maj || rti > 420) continue;
+      for (let i = 1; i < r.pts.length && rti < 420; i++) {
+        const a = r.pts[i - 1], b = r.pts[i];
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        const nn = Math.max(1, Math.ceil(d / 150));
+        for (let k = 0; k <= nn && rti < 420; k++) {
+          const t = k / nn;
+          const px = a.x + (b.x - a.x) * t, pz = a.z + (b.z - a.z) * t;
+          if (onAirport(px, pz)) continue;
+          const side = (k % 2) ? 1 : -1;
+          put(px + side * (r.w * 0.5 + 9), pz + side * 9);
+          rti++;
+        }
+      }
     }
     for (let i = 0; i < 300 && ti < nT; i++) {
       const a = rnd2() * Math.PI * 2; put(Math.cos(a) * 2300, Math.sin(a) * 1700 + 300);
@@ -448,6 +532,167 @@ export function buildWorld(scene, quality) {
     g2.add(box(34, 10, 18, 0xe6ddc4, 40, 0.5, 0, { cast: true }));
     lm.add(g2);
   }
+  // Hussainabad Picture Gallery (beside the Clock Tower pond)
+  {
+    const p = G(26.8712, 80.9190); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-30);
+    g2.add(box(30, 2, 18, 0xcfc0a2, 0, 0, 0));
+    g2.add(box(24, 10, 12, 0xf0e8d4, 0, 2, 0, { cast: true }));
+    for (let i = 0; i < 5; i++) g2.add(box(3.2, 6, 0.6, 0x3a3226, -9 + i * 4.5, 3.4, -6.2));
+    const d = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8c39a, roughness: 0.8 }));
+    d.position.set(0, 12, 0); d.castShadow = true; g2.add(d);
+    lm.add(g2);
+  }
+  // Begum Hazrat Mahal Park memorial
+  {
+    const p = G(26.8509, 80.9415); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
+    g2.add(box(90, 0.6, 70, 0x5d8a42, 0, 0, 0));
+    g2.add(box(8, 2, 8, 0xe8e2d2, 0, 0.6, 0));
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.6, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf2ede0, roughness: 0.7 }));
+    st.position.set(0, 9, 0); st.castShadow = true; g2.add(st);
+    g2.add(box(3.6, 1.6, 3.6, 0xd8d2c2, 0, 16.5, 0));
+    lm.add(g2);
+  }
+  // Sikandar Bagh villa & garden
+  {
+    const p = G(26.8780, 80.9330); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(8);
+    g2.add(box(70, 0.5, 60, 0x6a8c4a, 0, 0, 0));
+    g2.add(box(22, 8, 13, 0xe4dcc6, 0, 0.5, 0, { cast: true }));
+    g2.add(box(24, 0.8, 14, 0xb5a888, 0, 8.5, 0));
+    for (const sx of [-16, 16]) g2.add(box(8, 6, 9, 0xd8d0ba, sx, 0.5, 4, { cast: true }));
+    lm.add(g2);
+  }
+  // Dilkusha palace ruins
+  {
+    const p = G(26.8712, 80.9478); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(15);
+    g2.add(box(26, 7, 12, 0xcabf9f, 0, 0, 0, { cast: true }));
+    g2.add(box(10, 4, 9, 0xc4b898, 8, 5.5, 0, { cast: true }));
+    g2.add(box(7, 2.6, 6, 0xbfb48f, -10, 6.2, 2, { cast: true }));
+    for (let i = 0; i < 5; i++) g2.add(box(1.2, 2 + Math.random() * 1.5, 1.2, 0xb8ad8d, -14 + i * 2.2, 6, -6));
+    lm.add(g2);
+  }
+  // Butler Palace
+  {
+    const p = G(26.8610, 80.9320); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(10);
+    g2.add(box(38, 12, 16, 0xeee6d2, 0, 0, 0, { cast: true }));
+    const d = new THREE.Mesh(new THREE.SphereGeometry(5.5, 12, 9), new THREE.MeshStandardMaterial({ color: 0xe8dfc8, roughness: 0.75 }));
+    d.position.set(0, 12, 0); d.castShadow = true; g2.add(d);
+    for (const sx of [-13, 13]) {
+      g2.add(box(9, 9, 12, 0xe2d8c0, sx, 0, 1, { cast: true }));
+      const sd = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd6ccb4, roughness: 0.8 }));
+      sd.position.set(sx, 9, 1); g2.add(sd);
+    }
+    lm.add(g2);
+  }
+  // King George Medical University campus
+  {
+    const p = G(26.8455, 80.9250); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(12);
+    g2.add(box(150, 0.6, 110, 0x9fae78, 0, 0, 0));
+    g2.add(box(52, 16, 18, 0xd9c9a4, 0, 0.6, -20, { cast: true }));
+    const clock = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.6, 26, 10), new THREE.MeshStandardMaterial({ color: 0xcdbd96, roughness: 0.8 }));
+    clock.position.set(0, 14, -34); clock.castShadow = true; g2.add(clock);
+    g2.add(box(30, 11, 14, 0xd2c29c, -46, 0.6, 10, { cast: true }));
+    g2.add(box(34, 12, 15, 0xd2c29c, 44, 0.6, 14, { cast: true }));
+    for (const bx of [[-30, 30], [28, 28], [0, 38]]) g2.add(box(20, 9, 12, 0xc9b998, bx[0], 0.6, bx[1], { cast: true }));
+    lm.add(g2);
+  }
+  // Hazratganj arcades (white two-storey Ganj shopping rows)
+  {
+    for (const [la, lo, ry2] of [[26.8470, 80.9440, rad(95)], [26.8455, 80.9470, rad(0)], [26.8490, 80.9465, rad(85)]]) {
+      const q = G(la, lo);
+      const g2 = new THREE.Group(); g2.position.set(q.x, 0, q.z); g2.rotation.y = ry2;
+      g2.add(box(60, 9, 10, 0xf2eee0, 0, 0, 0, { cast: true }));
+      for (let i = 0; i < 12; i++) g2.add(box(2.6, 4.4, 0.5, 0x3a342a, -27 + i * 5, 1.8, -5.3));
+      g2.add(box(62, 1, 11, 0xc9c2ae, 0, 9, 0));
+      lm.add(g2);
+    }
+  }
+  // Indira Gandhi Pratishthan (semi-circular convention centre)
+  {
+    const p = G(26.8560, 81.0000); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-12);
+    const arc2 = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, 14, 26, 1, true, Math.PI * 0.15, Math.PI * 0.7), new THREE.MeshStandardMaterial({ color: 0xf0eae0, roughness: 0.7, side: THREE.DoubleSide }));
+    arc2.position.y = 7; arc2.castShadow = true; g2.add(arc2);
+    g2.add(box(80, 10, 22, 0xe6e0d2, 0, 0, 30, { cast: true }));
+    lm.add(g2);
+  }
+  // Lucknow Zoo (fenced gardens, animal houses, pond)
+  {
+    const p = G(26.8533, 80.9345); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
+    g2.add(box(180, 0.5, 140, 0x64843e, 0, 0, 0));
+    for (const [dx, dz] of [[-60, -40], [10, -45], [55, -20], [-40, 30], [30, 40]]) {
+      g2.add(box(12, 3.4, 8, 0xd8d2c4, dx, 0.5, dz, { cast: true }));
+      g2.add(box(16, 0.3, 12, 0x4a7032, dx, 3.9, dz));
+    }
+    const pond = new THREE.Mesh(new THREE.CircleGeometry(16, 16), new THREE.MeshStandardMaterial({ color: 0x39698c, roughness: 0.3, metalness: 0.4 }));
+    pond.rotation.x = -Math.PI / 2; pond.position.set(0, 0.6, 0); g2.add(pond);
+    lm.add(g2);
+  }
+  // Pipraghat - stepped river ghats with small temples
+  {
+    const tgt = G(26.858, 80.9515);
+    let bp = DATA.river[0], bd = 1e9;
+    for (const rp of DATA.river) { const d = Math.hypot(rp.x - tgt.x, rp.z - tgt.z); if (d < bd) { bd = d; bp = rp; } }
+    const g2 = new THREE.Group(); g2.position.set(bp.x, 0, bp.z + 58); g2.rotation.y = rad(78);
+    for (let i = 0; i < 5; i++) g2.add(box(96 - i * 14, 0.5, 12, 0xb8b0a0, 0, i * 0.5, -26 + i * 12));
+    for (const tx of [-26, 0, 26]) {
+      g2.add(box(8, 7, 8, 0xe0b070, tx, 2.5, -32, { cast: true }));
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd09040, roughness: 0.8 }));
+      sp.position.set(tx, 9.5, -32); g2.add(sp);
+    }
+    lm.add(g2);
+  }
+  // Gomti Barrage - gated weir across the river near Pipraghat
+  {
+    const tgt = G(26.8565, 80.9497);
+    let best = null, bd = 1e9;
+    for (let i = 1; i < DATA.river.length; i++) {
+      const a = DATA.river[i - 1], b = DATA.river[i];
+      const L2 = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const t = clamp(((b.x - a.x) * (tgt.x - a.x) + (b.z - a.z) * (tgt.z - a.z)) / (L2 * L2), 0, 1);
+      const px = a.x + (b.x - a.x) * t, pz = a.z + (b.z - a.z) * t;
+      const d = Math.hypot(px - tgt.x, pz - tgt.z);
+      if (d < bd) { bd = d; best = { x: px, z: pz, dx: b.x - a.x, dz: b.z - a.z }; }
+    }
+    const g2 = new THREE.Group(); g2.position.set(best.x, 0, best.z);
+    g2.rotation.y = Math.atan2(best.dz, best.dx);
+    g2.add(box(9, 4.2, 100, 0xb0aca2, 0, 0.6, 0, { cast: true }));
+    for (let i = 0; i < 9; i++) g2.add(box(10.5, 2.8, 6.5, i % 2 ? 0x6a7076 : 0x7c8288, 0, 4.8, -42 + i * 10.4, { cast: true }));
+    g2.add(box(12, 0.7, 104, 0xa8a49a, 0, 8.1, 0));
+    g2.add(box(14, 5, 12, 0xd8d4c8, 14, 0, -52, { cast: true }));
+    lm.add(g2);
+  }
+  // Aishbagh rail yard - sidings with parked rakes
+  {
+    const a = G(26.8200, 80.9150), b = G(26.8000, 80.9100);
+    const q = G(26.8210, 80.9110);
+    const g2 = new THREE.Group(); g2.position.set(q.x, 0, q.z); g2.rotation.y = Math.atan2(b.z - a.z, b.x - a.x);
+    const trkMat = new THREE.MeshStandardMaterial({ color: 0x7a746a, roughness: 1 });
+    for (let i = 0; i < 4; i++) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(560, 0.3, 2.4), trkMat);
+      t.position.set(0, 0.15, -24 + i * 16); g2.add(t);
+      if (i < 2) for (let k = 0; k < 9; k++) g2.add(box(24, 3.6, 3.2, i ? 0x9c3a34 : 0x35526e, -220 + k * 27, 0.3, -24 + i * 16, { cast: true }));
+    }
+    for (let i = 0; i < 4; i++) g2.add(box(0.4, 7, 0.4, 0x888888, -260 + i * 170, 0, 8));
+    lm.add(g2);
+  }
+  // Vibhuti Khand - glass office towers (Lucknow's modern skyline)
+  {
+    const p = G(26.8450, 80.9700);
+    for (const [dx, dz, w2, h2] of [[-60, -40, 26, 62], [20, -30, 20, 48], [70, 10, 24, 72], [-20, 40, 18, 40], [50, 80, 22, 56], [-80, 20, 16, 34]]) {
+      const g3 = new THREE.Group(); g3.position.set(p.x + dx, 0, p.z + dz);
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, w2 * 0.8), new THREE.MeshStandardMaterial({ color: 0x9fb4c0, roughness: 0.35, metalness: 0.45, emissive: 0x1a2630, emissiveIntensity: 0.25 }));
+      tower.position.y = h2 / 2; tower.castShadow = true; g3.add(tower);
+      g3.add(box(w2 + 8, 1.4, w2 * 0.8 + 8, 0x8b877c, 0, h2, 0));
+      lm.add(g3);
+    }
+  }
+  // Wave Mall (Vibhuti Khand)
+  {
+    const p = G(26.8449, 80.9723); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(35);
+    g2.add(box(90, 16, 60, 0xe8e4dc, 0, 0, 0, { cast: true }));
+    g2.add(box(92, 1.2, 62, 0x8b877c, 0, 16, 0));
+    g2.add(box(70, 6, 2, 0x2c3844, 0, 2, 30.4));
+    lm.add(g2);
+  }
 
   // ---------- AIRPORT VILK ----------
   const ap = new THREE.Group(); grp.add(ap);
@@ -619,6 +864,180 @@ export function buildWorld(scene, quality) {
   const fenceW = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.2, 1900), fenceMat); fenceW.position.set(-1780, 1.1, 750); ap.add(fenceW);
   const fenceE = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.2, 1900), fenceMat); fenceE.position.set(1780, 1.1, 750); ap.add(fenceE);
 
+  // ---------- NAV-AID STATIONS: VOR 'LLK' + ILS glideslope antennas ----------
+  {
+    const p = CFG.VOR; const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
+    const cp = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0xcac6ba, roughness: 0.8 }));
+    cp.position.y = 0.4; g2.add(cp);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      g2.add(box(1.2, 3.2, 0.5, 0xd8d4c8, Math.cos(a) * 7.4, 0.5, Math.sin(a) * 7.4));
+    }
+    const ant = new THREE.Mesh(new THREE.ConeGeometry(1.6, 7, 8), new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.7 }));
+    ant.position.y = 4.2; ant.castShadow = true; g2.add(ant);
+    for (let a = 0; a < 4; a++) {
+      const aa = a * Math.PI / 2;
+      g2.add(box(0.5, 4, 0.5, 0xb8b4a8, Math.cos(aa) * 14, 0, Math.sin(aa) * 14));
+    }
+    ap.add(g2);
+    // GP antenna: 3 towers ~300 m east of the RWY 27 threshold
+    const gp = new THREE.Group(); gp.position.set(R.x1 + 300, 0, 0);
+    for (const dz of [-24, 0, 24]) {
+      const tw2 = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 12, 6), new THREE.MeshStandardMaterial({ color: 0xd0ccc2, roughness: 0.8 }));
+      tw2.position.set(0, 6, dz); gp.add(tw2);
+      gp.add(box(2.4, 0.4, 0.4, 0xd0ccc2, 0, 11, dz));
+    }
+    ap.add(gp);
+  }
+  // ---------- TERMINAL 3 UNDER CONSTRUCTION (east of T2, steel + cranes) ----------
+  const cranes = [];
+  {
+    const site = new THREE.Group(); site.position.set(1300, 0, 1140);
+    site.add(box(460, 1.2, 180, 0x9d9a8e, 0, 0, 0));
+    const colMat = new THREE.MeshStandardMaterial({ color: 0xbdb8a8, roughness: 0.9 });
+    for (let ix = 0; ix < 9; ix++) for (let iz = 0; iz < 4; iz++) {
+      const cmm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 22, 1.6), colMat);
+      cmm.position.set(-200 + ix * 50, 11, -66 + iz * 44); site.add(cmm);
+    }
+    for (const fy of [7, 13.5]) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(420, 1.0, 150), colMat);
+      slab.position.set(0, fy, 0); site.add(slab);
+    }
+    const stMat = new THREE.MeshStandardMaterial({ color: 0x5a7a92, roughness: 0.5, metalness: 0.5 });
+    for (let i = 0; i < 5; i++) {
+      const tr = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 150), stMat);
+      tr.position.set(60 + i * 24, 20, 0); tr.rotation.x = rad(i % 2 ? 12 : -6); site.add(tr);
+    }
+    for (const [cx, cz, h2] of [[-140, 100, 46], [170, -80, 52]]) {
+      const cr = new THREE.Group(); cr.position.set(cx, 0, cz);
+      const mast = new THREE.Mesh(new THREE.BoxGeometry(2.4, h2, 2.4), new THREE.MeshStandardMaterial({ color: 0xe0a020, roughness: 0.6 }));
+      mast.position.y = h2 / 2; mast.castShadow = true; cr.add(mast);
+      const jib = new THREE.Group(); jib.position.y = h2;
+      const jb = new THREE.Mesh(new THREE.BoxGeometry(38, 1.6, 1.6), new THREE.MeshStandardMaterial({ color: 0xe0a020 }));
+      jb.position.x = 13; jib.add(jb);
+      const cb = new THREE.Mesh(new THREE.BoxGeometry(10, 1.6, 1.6), new THREE.MeshStandardMaterial({ color: 0xd0d0d0 }));
+      cb.position.x = -9; jib.add(cb);
+      jib.rotation.y = Math.random() * 3;
+      cr.add(jib); site.add(cr); cranes.push(jib);
+    }
+    for (let i = 0; i < 8; i++) site.add(box(10, 1.8 + Math.random() * 2.4, 8, 0xa8a094, -220 + Math.random() * 440, 0, 90 + Math.random() * 40, { cast: true }));
+    const sfMat = new THREE.MeshStandardMaterial({ color: 0x2e7d4f, roughness: 0.9 });
+    const sf = new THREE.Mesh(new THREE.BoxGeometry(480, 2.4, 0.5), sfMat); sf.position.set(0, 1.2, 110); site.add(sf);
+    const sf2 = sf.clone(); sf2.position.z = -110; site.add(sf2);
+    ap.add(site);
+  }
+  // ---------- FIRE STATION (mid-field, red trucks + watch tower) ----------
+  {
+    const fs2 = new THREE.Group(); fs2.position.set(-60, 0, 1240);
+    fs2.add(box(60, 8, 22, 0xd8d4c8, 0, 0, 0, { cast: true }));
+    fs2.add(box(62, 1.2, 24, 0xb03a2e, 0, 8, 0));
+    for (let i = 0; i < 4; i++) fs2.add(box(9, 5.4, 0.6, 0x8a2a20, -22 + i * 14, 1, -11.3));
+    for (let i = 0; i < 2; i++) fs2.add(box(9, 3, 3, 0xc03028, -14 + i * 18, 0, -20, { cast: true }));
+    const wt = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 14, 8), new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.85 }));
+    wt.position.set(40, 7, 0); wt.castShadow = true; fs2.add(wt);
+    fs2.add(box(5.5, 2.5, 5.5, 0xb03a2e, 40, 14, 0));
+    ap.add(fs2);
+  }
+  // ---------- CARGO COMPLEX ----------
+  {
+    const cg = new THREE.Group(); cg.position.set(940, 0, 1260);
+    for (let i = 0; i < 2; i++) {
+      cg.add(box(110, 9, 40, 0x8a94a0, i * 130, 0, 0, { cast: true }));
+      cg.add(box(112, 1, 42, 0x5c6672, i * 130, 9, 0));
+      for (let k = 0; k < 5; k++) cg.add(box(6, 4, 2.4, 0x33383e, i * 130 - 40 + k * 20, 0, -21.4));
+    }
+    ap.add(cg);
+  }
+  // ---------- PUBLIC CAR PARK + ENTRY GATE (south of the terminal) ----------
+  {
+    const pk = new THREE.Group();
+    const pkTex = tex(512, 128, (c2) => {
+      c2.fillStyle = '#77756e'; c2.fillRect(0, 0, 512, 128);
+      c2.strokeStyle = 'rgba(238,236,226,0.75)'; c2.lineWidth = 2;
+      for (let x = 12; x < 500; x += 16) { c2.beginPath(); c2.moveTo(x, 8); c2.lineTo(x, 56); c2.stroke(); c2.beginPath(); c2.moveTo(x, 70); c2.lineTo(x, 120); c2.stroke(); }
+    });
+    const lot = new THREE.Mesh(new THREE.PlaneGeometry(700, 160), new THREE.MeshStandardMaterial({ map: pkTex, roughness: 0.95 }));
+    lot.rotation.x = -Math.PI / 2; lot.position.set(150, 0.3, 1290); lot.receiveShadow = true; pk.add(lot);
+    const nPk = 110;
+    const carGeo2 = new THREE.BoxGeometry(1.9, 1.4, 4.2); carGeo2.translate(0, 0.7, 0);
+    const pkCars = new THREE.InstancedMesh(carGeo2, new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.35 }), nPk);
+    const pkCols = [0xd8d8d8, 0x22262c, 0xc0c8d0, 0x8a2a2a, 0x2a4a8a, 0xc8b060];
+    let pki = 0;
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 55 && pki < nPk; k++) {
+      if (Math.random() < 0.18) continue;
+      m4.makeTranslation(-330 + k * 12 + Math.random() * 3, 0.3, r ? 1268 : 1314);
+      pkCars.setMatrixAt(pki, m4);
+      col.setHex(pkCols[(Math.random() * pkCols.length) | 0]); pkCars.setColorAt(pki, col); pki++;
+    }
+    pkCars.count = pki; pk.add(pkCars);
+    const gate = new THREE.Group(); gate.position.set(-380, 0, 1375);
+    gate.add(box(30, 1.2, 6, 0xc8c4b8, 0, 8, 0, { cast: true }));
+    for (const px2 of [-13, 13]) gate.add(box(1.6, 8, 5, 0x9a968c, px2, 0, 0));
+    gate.add(box(12, 0.4, 0.4, 0xe04030, 0, 1.1, 3));
+    pk.add(gate);
+    ap.add(pk);
+  }
+  // ---------- APRON SERVICE ROAD + TRICOLOUR FLAGPOLES ----------
+  {
+    const srvMat = new THREE.MeshStandardMaterial({ color: 0x6a6862, roughness: 0.95 });
+    ap.add(ribbon([{ x: -720, z: 1120 }, { x: 860, z: 1120 }, { x: 980, z: 1180 }, { x: 1560, z: 1180 }], 14, 0.26, srvMat));
+    const flagTex = tex(64, 40, (c2) => {
+      c2.fillStyle = '#ff9933'; c2.fillRect(0, 0, 64, 14);
+      c2.fillStyle = '#ffffff'; c2.fillRect(0, 14, 64, 13);
+      c2.fillStyle = '#138808'; c2.fillRect(0, 27, 64, 13);
+      c2.strokeStyle = '#000080'; c2.lineWidth = 1.4;
+      c2.beginPath(); c2.arc(32, 20.5, 5, 0, 7); c2.stroke();
+    });
+    for (const fx of [-120, 150, 420]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.3, 22, 8), new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.6, roughness: 0.4 }));
+      pole.position.set(fx, 11, 1140); ap.add(pole);
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(6, 3.6), new THREE.MeshStandardMaterial({ map: flagTex, side: THREE.DoubleSide, roughness: 0.8 }));
+      fl.position.set(fx + 3.2, 19, 1140); ap.add(fl);
+    }
+  }
+  // ---------- HOLD-SHORT MARKINGS, STOP BARS, TAXIWAY SIGNS ----------
+  {
+    const holdShort = (hx) => {
+      const hm = new THREE.Mesh(new THREE.PlaneGeometry(23, 1.4), new THREE.MeshStandardMaterial({ color: 0xd8b23a, roughness: 0.8 }));
+      hm.rotation.x = -Math.PI / 2; hm.position.set(hx, 0.42, 30); ap.add(hm);
+      const hm2 = hm.clone(); hm2.position.z = 35; ap.add(hm2);
+      const sb = new THREE.Mesh(new THREE.PlaneGeometry(21, 0.8), new THREE.MeshBasicMaterial({ color: 0xff3020, toneMapped: false }));
+      sb.rotation.x = -Math.PI / 2; sb.position.set(hx, 0.44, 42); ap.add(sb);
+    };
+    for (const cx of [R.x0 + 120, -600, 200, 1250]) holdShort(cx);
+    const tSign = (x, z, txt, fg, bg) => {
+      const board = tex(128, 48, (c2) => {
+        c2.fillStyle = bg; c2.fillRect(0, 0, 128, 48);
+        c2.fillStyle = fg; c2.font = 'bold 30px Arial'; c2.textAlign = 'center'; c2.fillText(txt, 64, 36);
+      });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.2), new THREE.MeshBasicMaterial({ map: board }));
+      m.position.set(x, 1.6, z); m.rotation.y = rad(15); ap.add(m);
+      ap.add(box(0.4, 1.6, 0.4, 0x555555, x, 0, z + 0.4));
+    };
+    tSign(R.x0 + 120, 66, 'B1  27-09', '#f2d040', '#161616');
+    tSign(-600, 66, 'B2  27-09', '#f2d040', '#161616');
+    tSign(200, 66, 'B3', '#f2d040', '#161616');
+    tSign(1250, 66, 'B4  A', '#f2d040', '#161616');
+    tSign(-600, 50, 'RWY 27', '#ffffff', '#b02020');
+    tSign(1250, 50, 'RWY 27', '#ffffff', '#b02020');
+  }
+  // ---------- SEQUENCED APPROACH FLASHERS (the rabbit) ----------
+  const rabbit = [];
+  for (let i = 0; i < 5; i++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 0.15 }));
+    b.position.set(R.x1 + 260 + i * 110, 2, 0); ap.add(b); rabbit.push(b);
+  }
+  // ---------- STAND / APRON EDGE LIGHTS (blue) ----------
+  {
+    const aprL = new THREE.InstancedMesh(lgGeo, blueMat, 58);
+    let ali = 0;
+    for (let x = -680; x <= 980 && ali < 57; x += 60) {
+      m4.makeTranslation(x, 0.7, 528); aprL.setMatrixAt(ali++, m4);
+      if (ali < 58) { m4.makeTranslation(x, 0.7, 1072); aprL.setMatrixAt(ali++, m4); }
+    }
+    aprL.count = ali; ap.add(aprL);
+  }
+
   // ---------- STATIC PARKED AIRCRAFT (nose-in facing the terminal) ----------
   const parked = [];
   try {
@@ -626,6 +1045,7 @@ export function buildWorld(scene, quality) {
     const s2 = buildAircraft('a380', { staticP: true }); s2.group.position.set(CFG.STANDS[5], 0, CFG.APRON_Z - 70); s2.group.rotation.y = Math.PI; grp.add(s2.group); parked.push(s2);
     const s3 = buildAircraft('a320', { staticP: true }); s3.group.position.set(CFG.STANDS[6], 0, CFG.APRON_Z - 60); s3.group.rotation.y = Math.PI; grp.add(s3.group); parked.push(s3);
     const s4 = buildAircraft('g650', { staticP: true }); s4.group.position.set(CFG.STANDS[4], 0, CFG.APRON_Z - 55); s4.group.rotation.y = Math.PI; grp.add(s4.group); parked.push(s4);
+    const s5 = buildAircraft('dhruv', { staticP: true }); s5.group.position.set(CFG.HELIPAD.x, 0, CFG.HELIPAD.z); s5.group.rotation.y = rad(120); grp.add(s5.group); parked.push(s5);
   } catch (e) { console.warn('static aircraft fail', e); }
 
   // ---------- GROUND LIFE: vehicles, crew, chocks ----------
@@ -651,7 +1071,7 @@ export function buildWorld(scene, quality) {
       const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0x1c1c1e }));
       wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.45, wz); g2.add(wh);
     }
-    g2.position.set(0, 0, -100000); grp.add(g2); veh.tug = { g: g2, mode: 'hidden' };
+    g2.position.set(250, 0, 990); grp.add(g2); veh.tug = { g: g2, mode: 'hidden' };
   }
   // baggage tug + carts
   {
@@ -747,6 +1167,11 @@ export function buildWorld(scene, quality) {
       cone.rotation.x = Math.sin(tt * 2.2) * 0.14 - 0.25;
       radar.rotation.y += dt * 0.7;
       beacon.material.emissiveIntensity = Math.sin(tt * 3.2) > 0 ? 2.4 : 0.12;
+      // sequenced approach flashers + construction cranes + water glints
+      const ph = (tt * 7) % rabbit.length;
+      rabbit.forEach((r2, i) => { r2.material.opacity = Math.abs(i - ph) < 0.5 ? 1 : 0.15; });
+      for (const jib of cranes) jib.rotation.y += dt * 0.15;
+      glintTex.offset.x = (tt * 0.008) % 1;
       const M = veh.marsh;
       if (M.mode === 'waving') {
         M.t += dt * 3;
