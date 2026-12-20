@@ -29,7 +29,7 @@ export function uiInit(cb) {
 function buildMenu() {
   const m = h(`<div id="menu">
     <div class="mTitle">FLYX <span>LUCKNOW</span></div>
-    <div class="mSub">Real Flight Experience - Chaudhary Charan Singh Intl (VOKN) to the heart of Lucknow</div>
+    <div class="mSub">Real Flight Experience - Chaudhary Charan Singh Intl (VILK / LKO) to the heart of Lucknow</div>
     <div class="acList"></div>
     <div class="mRow">
       <div class="mCol"><div class="lbl">START STATE</div>
@@ -643,14 +643,14 @@ function drawND(c, x0, y0, size) {
   // runway 27
   const rx = cx + (CFG.RWY.x1 - S.p.x) * ppm, rz = cy + (0 - S.p.z) * ppm;
   c.strokeStyle = '#f2f2f2'; c.lineWidth = 3;
-  c.beginPath(); c.moveTo(rx, rz); c.lineTo(rx - 3100 * ppm, rz); c.stroke();
+  c.beginPath(); c.moveTo(rx, rz); c.lineTo(rx - (CFG.RWY.x1 - CFG.RWY.x0) * ppm, rz); c.stroke();
   c.fillStyle = '#f2f2f2'; c.fillText('27', rx, rz - 6);
   // VOR
   const vx = cx + (CFG.VOR.x - S.p.x) * ppm, vz = cy + (CFG.VOR.z - S.p.z) * ppm;
   if (vx > x0 && vx < x0 + size && vz > y0 && vz < y0 + size) {
     c.fillStyle = '#c07bff'; c.beginPath();
     c.moveTo(vx, vz - 5); c.lineTo(vx + 4.5, vz + 3.5); c.lineTo(vx - 4.5, vz + 3.5); c.closePath(); c.fill();
-    c.fillStyle = '#c07bff'; c.fillText('LKW', vx, vz - 8);
+    c.fillStyle = '#c07bff'; c.fillText(CFG.VOR.name, vx, vz - 8);
   }
   // aircraft symbol
   c.save(); c.translate(cx, cy); c.rotate(rad(S.hdg));
@@ -705,7 +705,7 @@ export function drawPanel(panel) {
   c.textAlign = 'left'; c.font = 'bold 22px monospace';
   ann.forEach((a, i) => { c.fillStyle = a[1]; c.fillText(a[0], 36 + (i % 4) * 250, 416 + Math.floor(i / 4) * 34); });
   c.fillStyle = '#5a6470'; c.font = '16px monospace';
-  c.fillText('FLYX CCS INTL (VOKN)  RWY 09/27  ILS 27 ' + CFG.ILS27.freq + '  VOR ' + CFG.VOR.freq + '  QNH 1013', 36, 480);
+  c.fillText('FLYX CCS INTL (VILK)  RWY 09/27  ILS 27 ' + CFG.ILS27.freq + '  VOR ' + CFG.VOR.freq + '  QNH 1013', 36, 480);
   panel.tex.needsUpdate = true;
 }
 
@@ -801,14 +801,14 @@ function drawMap() {
   }
   // airport
   c.fillStyle = '#c8c2ad';
-  c.fillRect(X(-2100), Y(-1300), 4200 / mapZoom, 2200 / mapZoom);
+  c.fillRect(X(-2100), Y(-600), 4200 / mapZoom, 2400 / mapZoom);
   c.fillStyle = '#3d3f41';
   c.fillRect(X(CFG.RWY.x0), Y(0), (CFG.RWY.x1 - CFG.RWY.x0) / mapZoom, Math.max(2, 45 / mapZoom));
   c.fillStyle = '#8d8d88';
-  c.fillRect(X(-700), Y(-1000), 2000 / mapZoom, 380 / mapZoom);
+  c.fillRect(X(-700), Y(560), 1800 / mapZoom, 520 / mapZoom);
   if (mapZoom < 20) {
     c.fillStyle = '#3a3630'; c.font = 'bold 12px Arial'; c.textAlign = 'center';
-    c.fillText('CCS INTL VOKN', X(200), Y(-1150));
+    c.fillText('CCS INTL VILK', X(0), Y(1250));
   }
   // POIs
   c.textAlign = 'left';
