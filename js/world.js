@@ -324,6 +324,13 @@ export function buildWorld(scene, quality) {
     bMesh.setMatrixAt(bi, m4); col.setHex(bpal[(rnd2() * bpal.length) | 0]).multiplyScalar(0.9); bMesh.setColorAt(bi, col); bi++;
   }
   grp.add(bMesh);
+  // per-instance positions, used to suppress filler where real OSM buildings load (findhouse)
+  const instN = bi;
+  const instXY = new Float32Array(instN * 2);
+  {
+    const ia = bMesh.instanceMatrix.array;
+    for (let i = 0; i < instN; i++) { instXY[i * 2] = ia[i * 16 + 12]; instXY[i * 2 + 1] = ia[i * 16 + 14]; }
+  }
 
   // ---------- TREES ----------
   if (hi) {
@@ -1159,8 +1166,26 @@ export function buildWorld(scene, quality) {
   grp.add(cars);
 
   // ---------- EXPORT API ----------
+  // hide procedural filler instances inside tiles where real OSM buildings loaded
+  const suppressed = new Set();
+  function realCover(rects) {
+    const ia = bMesh.instanceMatrix.array;
+    let changed = false;
+    for (let i = 0; i < instN; i++) {
+      if (suppressed.has(i)) continue;
+      const x = instXY[i * 2], z = instXY[i * 2 + 1];
+      for (const rc of rects) {
+        if (x >= rc.x0 && x <= rc.x1 && z >= rc.z0 && z <= rc.z1) {
+          ia[i * 16] = 0; ia[i * 16 + 5] = 0; ia[i * 16 + 10] = 0;
+          suppressed.add(i); changed = true; break;
+        }
+      }
+    }
+    if (changed) bMesh.instanceMatrix.needsUpdate = true;
+  }
   W = {
     grp, sun, sunTarget, sunDir, clouds, vehicles: veh, papis, papiL,
+    realCover,
     update(dt, acPos) {
       if (med) {
         sun.position.set(acPos.x + sunDir.x * 1400, acPos.y + sunDir.y * 1400, acPos.z + sunDir.z * 1400);
