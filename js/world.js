@@ -1,5 +1,6 @@
 // FLYX Lucknow - world builder: sky, terrain, real city layout, VILK airport, ground life
 import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
 import { CFG, DATA, S, lerp, clamp, rad, geo, bus } from './g.js';
 import { buildAircraft } from './aircraft.js';
 
@@ -53,37 +54,40 @@ export function buildWorld(scene, quality) {
   const grp = new THREE.Group(); scene.add(grp);
   const hi = quality === 'high', med = quality !== 'low';
 
-  // ---------- SKY ----------
-  const skyGeo = new THREE.SphereGeometry(28000, 24, 16);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x3a76c0) }, mid: { value: new THREE.Color(0x9ec7ea) }, bot: { value: new THREE.Color(0xf6e2bd) }, sunDir: { value: new V(-0.72, 0.42, 0.5).normalize() } },
-    vertexShader: 'varying vec3 vp; void main(){ vp=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: `varying vec3 vp; uniform vec3 top,mid,bot,sunDir;
-      void main(){ float h=normalize(vp).y; vec3 c = h>0.18? mix(mid,top,smoothstep(0.18,0.75,h)) : mix(bot,mid,smoothstep(-0.05,0.18,h));
-      float s=max(dot(normalize(vp),sunDir),0.0); c+=vec3(1.0,0.85,0.6)*pow(s,180.0)*1.6 + vec3(1.0,0.8,0.55)*pow(s,6.0)*0.24;
-      gl_FragColor=vec4(c,1.0); }`
-  });
-  const sky = new THREE.Mesh(skyGeo, skyMat); grp.add(sky);
-  // clouds
+  // ---------- SKY (physical Rayleigh/Mie scattering - MSFS-style) ----------
+  const sky = new Sky(); sky.scale.setScalar(70000);
+  const su = sky.material.uniforms;
+  su.turbidity.value = 3.2; su.rayleigh.value = 1.2; su.mieCoefficient.value = 0.003; su.mieDirectionalG.value = 0.55;
+  const sunDir = new V(-0.76, 0.36, 0.54).normalize();
+  su.sunPosition.value.copy(sunDir);
+  // clamp the sun disk so bloom + ACES render it white-hot instead of a yellow blob
+  sky.material.fragmentShader = sky.material.fragmentShader.replace(
+    'gl_FragColor = vec4( retColor, 1.0 );',
+    'gl_FragColor = vec4( min( retColor, vec3( 5.0 ) ), 1.0 );');
+  grp.add(sky);
+  // clouds - puffy cumulus clusters drifting over the plains
   const cloudTex = tex(256, 256, (c) => {
     const g = c.createRadialGradient(128, 128, 10, 128, 128, 128);
     g.addColorStop(0, 'rgba(255,252,246,0.95)'); g.addColorStop(0.55, 'rgba(250,246,238,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = g; c.fillRect(0, 0, 256, 256);
   });
   const clouds = [];
-  const nClouds = hi ? 34 : 16;
-  for (let i = 0; i < nClouds; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.75 + Math.random() * 0.2, depthWrite: false }));
-    sp.position.set(-15000 + Math.random() * 36000, 1250 + Math.random() * 1400, -16000 + Math.random() * 26000);
-    const s = 420 + Math.random() * 900; sp.scale.set(s, s * 0.42, 1);
-    grp.add(sp); clouds.push(sp);
+  const nCl = hi ? 26 : 12;
+  for (let i = 0; i < nCl; i++) {
+    const cx = -15000 + Math.random() * 36000, cz = -16000 + Math.random() * 26000;
+    const cy = 1150 + Math.random() * 1600;
+    const n = 3 + (Math.random() * 4 | 0);
+    for (let k = 0; k < n; k++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.45 + Math.random() * 0.3, depthWrite: false }));
+      sp.position.set(cx + (Math.random() - 0.5) * 950, cy + (Math.random() - 0.5) * 170, cz + (Math.random() - 0.5) * 950);
+      const s = 500 + Math.random() * 1100; sp.scale.set(s, s * 0.5, 1);
+      grp.add(sp); clouds.push(sp);
+    }
   }
 
   // ---------- LIGHTS ----------
-  const hemi = new THREE.HemisphereLight(0xbdd6f2, 0x8a7f60, 0.85); grp.add(hemi);
-  const sunDir = new V(-0.72, 0.42, 0.5).normalize();
-  const sun = new THREE.DirectionalLight(0xffdcae, 2.7);
+  const hemi = new THREE.HemisphereLight(0xbcd4ee, 0x8a7f60, 0.38); grp.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffe9cf, 2.3);
   sun.position.copy(sunDir).multiplyScalar(900);
   if (med) {
     sun.castShadow = true;
@@ -228,7 +232,7 @@ export function buildWorld(scene, quality) {
   }
 
   // ---------- GOMTI RIVER WATER ----------
-  const waterMat = new THREE.MeshStandardMaterial({ color: 0x39698c, roughness: 0.24, metalness: 0.55 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x39698c, roughness: 0.24, metalness: 0.55, envMapIntensity: 0.85 });
   grp.add(ribbon(DATA.river, 84, 0.24, waterMat));
   for (const lk of DATA.lakes) {
     const w = new THREE.Mesh(new THREE.CircleGeometry(1, 32), waterMat);
@@ -249,9 +253,25 @@ export function buildWorld(scene, quality) {
 
   // ---------- CITY BUILDINGS ----------
   const bpal = [0xc9c0b0, 0xbfae96, 0xa8a09a, 0xcbb69a, 0xb0a394, 0x9fb0b8, 0xc7b299];
+  // facade texture: window grid + floor lines, tinted per instance
+  const facadeTex = tex(256, 256, (c) => {
+    c.fillStyle = '#c9c9c9'; c.fillRect(0, 0, 256, 256);
+    for (let y = 8; y < 256; y += 22) {
+      for (let x = 6; x < 256; x += 18) {
+        c.fillStyle = Math.random() < 0.82 ? 'rgba(30,42,58,0.72)' : 'rgba(128,146,166,0.6)';
+        c.fillRect(x, y, 11, 13);
+      }
+      c.fillStyle = 'rgba(92,92,94,0.4)'; c.fillRect(0, y + 16, 256, 2);
+    }
+    // subtle vertical grime streaks
+    for (let i = 0; i < 10; i++) {
+      const x = Math.random() * 256;
+      c.fillStyle = 'rgba(70,72,74,0.08)'; c.fillRect(x, 0, 3 + Math.random() * 5, 256);
+    }
+  });
   let bcount = 0; for (const cl of DATA.clusters) bcount += cl.cnt;
   const bGeo = new THREE.BoxGeometry(1, 1, 1); bGeo.translate(0, 0.5, 0);
-  const bMesh = new THREE.InstancedMesh(bGeo, new THREE.MeshStandardMaterial({ roughness: 0.92 }), bcount);
+  const bMesh = new THREE.InstancedMesh(bGeo, new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.82, metalness: 0.06, envMapIntensity: 0.4 }), bcount);
   bMesh.castShadow = med; bMesh.receiveShadow = true;
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
   let bi = 0; let rng2 = 777; const rnd2 = () => (rng2 = (rng2 * 16807) % 2147483647) / 2147483647;
@@ -762,7 +782,7 @@ export function buildWorld(scene, quality) {
     for (let x = 0; x < 1024; x += 42) c.fillRect(x + 4, 34, 12, 222);
     c.fillStyle = '#20262c'; c.fillRect(0, 0, 1024, 26);
     c.fillStyle = '#e8e2d2'; c.font = 'bold 26px Arial'; c.textAlign = 'center';
-    c.fillText('C H A U D H A R Y   C H A R A N   S I N G H   I N T L   ·   L U C K N O W   ·   V I L K', 512, 20);
+    c.fillText('C H A U D H A R Y   C H A R A N   S I N G H   I N T L   \u00b7   L U C K N O W   \u00b7   V I L K', 512, 20);
   });
   const tSide = new THREE.MeshStandardMaterial({ color: 0xb8b2a4 });
   const term = new THREE.Mesh(new THREE.BoxGeometry(1250, 24, 80),
@@ -785,8 +805,8 @@ export function buildWorld(scene, quality) {
   const dish = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), new THREE.MeshStandardMaterial({ color: 0xdcdcd8, roughness: 0.5, side: THREE.DoubleSide }));
   dish.rotation.x = Math.PI / 2.6; radar.add(dish);
   twr.add(radar);
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 8), new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffa028, emissiveIntensity: 1.5 }));
-  beacon.position.set(6, 47.6, 0); twr.add(beacon);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffa028, emissiveIntensity: 1.2 }));
+  beacon.position.set(0, 57.5, 0); twr.add(beacon);
   ap.add(twr);
   // Jet bridges (corridor runs from terminal toward the apron)
   const bridgeAt = (sx, deployed) => {
@@ -1143,8 +1163,8 @@ export function buildWorld(scene, quality) {
     grp, sun, sunTarget, sunDir, clouds, vehicles: veh, papis, papiL,
     update(dt, acPos) {
       if (med) {
-        sun.position.set(acPos.x + sunDir.x * 1200, sunDir.y * 1200, acPos.z + sunDir.z * 1200);
-        sunTarget.position.set(acPos.x, 0, acPos.z);
+        sun.position.set(acPos.x + sunDir.x * 1400, acPos.y + sunDir.y * 1400, acPos.z + sunDir.z * 1400);
+        sunTarget.position.set(acPos.x, acPos.y, acPos.z);
       }
       sky.position.set(acPos.x, 0, acPos.z);
       for (const c2 of clouds) { c2.position.x += 3.2 * dt; if (c2.position.x > 21000) c2.position.x = -21000; }
@@ -1166,7 +1186,7 @@ export function buildWorld(scene, quality) {
       cars.instanceMatrix.needsUpdate = true;
       cone.rotation.x = Math.sin(tt * 2.2) * 0.14 - 0.25;
       radar.rotation.y += dt * 0.7;
-      beacon.material.emissiveIntensity = Math.sin(tt * 3.2) > 0 ? 2.4 : 0.12;
+      beacon.material.emissiveIntensity = Math.sin(tt * 3.2) > 0 ? 1.3 : 0.1;
       // sequenced approach flashers + construction cranes + water glints
       const ph = (tt * 7) % rabbit.length;
       rabbit.forEach((r2, i) => { r2.material.opacity = Math.abs(i - ph) < 0.5 ? 1 : 0.15; });
