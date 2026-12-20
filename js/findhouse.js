@@ -229,15 +229,23 @@ function mountTile(strKey, grp) {
     if (W && W.realCover) W.realCover([rect]);
   }
 }
-// tile files ship gzip-compressed (.json.gz); decompress in-browser when supported
+// tile files ship gzip-compressed: binary .gz when available, or base64-wrapped .b64 text
 function fetchTileJSON(url) {
-  if (window.DecompressionStream) {
-    return fetch(url + '.gz').then(rs => {
-      if (!rs.ok) throw new Error('tile ' + rs.status);
-      return new Response(rs.body.pipeThrough(new DecompressionStream('gzip'))).json();
-    });
-  }
-  return fetch(url).then(rs => rs.json());
+  const viaGz = () => fetch(url + '.gz').then(rs => {
+    if (!rs.ok) throw new Error('tile ' + rs.status);
+    return new Response(rs.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  });
+  const viaB64 = () => fetch(url + '.b64').then(rs => {
+    if (!rs.ok) throw new Error('tile ' + rs.status);
+    return rs.text();
+  }).then(txt => {
+    const bin = atob(txt.trim());
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  });
+  if (window.DecompressionStream) return viaGz().catch(viaB64);
+  return viaB64();
 }
 function ensureTile(r, c) {
   const key = r + '_' + c;
