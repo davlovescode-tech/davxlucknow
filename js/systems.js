@@ -43,12 +43,12 @@ function positionGroundStuff() {
   const st = CFG.STANDS[CFG.PLAYER_STAND], az = CFG.APRON_Z - 60;
   const v = w.vehicles;
   if (S.gnd.phase === 'atstand') {
-    v.chocks.position.set(st, 0, az - S.spec.len * 0.28);
+    v.chocks.position.set(st, 0, az + S.spec.len * 0.30);
     v.chocks.visible = S.sys.chocks;
-    v.cones.position.set(st, 0, az - S.spec.len * 0.1);
-    v.gpu.position.set(st + 12, 0, az - S.spec.len * 0.24);
+    v.cones.position.set(st, 0, az + S.spec.len * 0.12);
+    v.gpu.position.set(st + 12, 0, az + S.spec.len * 0.24);
     v.gpu.visible = true;
-    v.marsh.g.position.set(st - 8, 0, az - S.spec.len * 0.34);
+    v.marsh.g.position.set(st - 8, 0, az + S.spec.len * 0.36);
     v.marsh.mode = 'waving';
   } else {
     v.chocks.visible = false; v.gpu.visible = false;
@@ -173,7 +173,7 @@ const act = {
       w.vehicles.fuelTruck.mode = 'move';
       w.vehicles.fuelTruck.speed = 11;
       w.vehicles.fuelTruck.path = [
-        { x: 850, z: -960 }, { x: st + 26, z: -960 }, { x: st + 26, z: CFG.APRON_Z - 40 },
+        { x: 850, z: 1040 }, { x: st - 26, z: 1040 }, { x: st - 26, z: CFG.APRON_Z - 40 },
       ];
       bus.emit('atc', { who: 'RAMP', text: 'Fuel truck dispatched to your stand' });
     }
@@ -182,7 +182,7 @@ const act = {
       g.bag = 'going'; g.bagging = false;
       const st = CFG.STANDS[CFG.PLAYER_STAND];
       w.vehicles.bag.mode = 'move'; w.vehicles.bag.speed = 8;
-      w.vehicles.bag.path = [{ x: 400, z: -955 }, { x: st - S.spec.len * 0.3, z: -955 }, { x: st - S.spec.len * 0.3, z: CFG.APRON_Z - 55 }];
+      w.vehicles.bag.path = [{ x: 400, z: 1040 }, { x: st - S.spec.len * 0.3, z: 1040 }, { x: st - S.spec.len * 0.3, z: CFG.APRON_Z - 15 }];
       bus.emit('atc', { who: 'RAMP', text: 'Baggage crew heading to aft cargo hold' });
     }
     if (what === 'board') {
@@ -216,7 +216,7 @@ const act = {
     const g = S.gnd, s = S.sys;
     if (g.phase !== 'pushed') { bus.emit('toast', g.phase === 'atstand' ? 'You still need pushback first' : 'Taxi clearance already given'); return; }
     g.phase = 'taxi';
-    bus.emit('atc', { who: 'GND', text: `${CFG.CALLSIGN}, taxi to holding point runway 27 via C2, A and B4` });
+    bus.emit('atc', { who: 'GND', text: `${CFG.CALLSIGN}, taxi to holding point runway 27 via A and B4` });
   },
   takeoff() {
     const g = S.gnd, s = S.sys;
@@ -243,7 +243,7 @@ const act = {
     const g = S.gnd, s = S.sys;
     if (g.phase !== 'inbound' && g.phase !== 'landed') { bus.emit('toast', 'Taxi to stand A2 first'); return; }
     const st = CFG.STANDS[CFG.PLAYER_STAND], az = CFG.APRON_Z - 60;
-    if (Math.hypot(S.p.x - st, S.p.z - az) > 25 || Math.abs(wrap180(S.hdg)) > 15 && Math.abs(wrap180(S.hdg - 360)) > 15) {
+    if (Math.hypot(S.p.x - st, S.p.z - az) > 25 || Math.abs(wrap180(S.hdg - 180)) > 15) {
       if (Math.hypot(S.p.x - st, S.p.z - az) > 25) { bus.emit('toast', 'Park nose-in on stand A2 first'); return; }
     }
     g.phase = 'atstand'; g.pushPhase = null;
@@ -330,7 +330,7 @@ export function updateSystems(dt) {
     const st = CFG.STANDS[CFG.PLAYER_STAND], az = CFG.APRON_Z - 60;
     const v = w.vehicles;
     if (g.pushPhase === 'tug-in') {
-      const nx = st, nz = az - S.spec.len * 0.42;
+      const nx = st, nz = az + S.spec.len * 0.42;
       v.tug.g.position.lerp(new THREE.Vector3(nx, 0, nz), Math.min(1, dt * 0.8));
       if (v.tug.g.position.distanceTo(new THREE.Vector3(nx, 0, nz)) < 1.5) {
         g.pushPhase = 'push'; g.pushT = 0;
@@ -370,7 +370,7 @@ export function updateSystems(dt) {
       s.fuel.kg = S.spec.fuel; g.refuel = false;
       g.fuelTruck = 'leave';
       ft.mode = 'move'; ft.speed = 11;
-      ft.path = [{ x: 850, z: -960 }, { x: CFG.FUEL_DEPOT.x, z: CFG.FUEL_DEPOT.z }];
+      ft.path = [{ x: 850, z: 1040 }, { x: CFG.FUEL_DEPOT.x, z: CFG.FUEL_DEPOT.z }];
       bus.emit('atc', { who: 'RAMP', text: 'Refuelling complete. Tanks full.' });
     }
   }
@@ -383,7 +383,7 @@ export function updateSystems(dt) {
     if (g.bagP >= 1) {
       g.bag = 'leave'; bus.emit('atc', { who: 'RAMP', text: 'Baggage loaded and doors secured' });
       bg.mode = 'move'; bg.speed = 8;
-      bg.path = [{ x: 400, z: -955 }, { x: 0, z: -100000 }];
+      bg.path = [{ x: 400, z: 1040 }, { x: 0, z: -100000 }];
     }
   }
   if (g.bag === 'leave' && bg.mode === 'done') { g.bag = 'depot'; }
@@ -397,10 +397,10 @@ export function updateSystems(dt) {
 
   // auto taxi-in detection: after landing near stand? phase transitions
   if (g.phase === 'departure' && !S.onGround) g.phase = 'enroute';
-  if (g.phase === 'enroute' && S.onGround && S.v < 1 && S.p.y === 0) g.phase = 'landed';
+  if ((g.phase === 'enroute' || (g.phase === 'taxi' && S.stats.tdCount > 0)) && S.onGround && S.v < 1 && S.p.y === 0) g.phase = 'landed';
   if (g.phase === 'landed') {
     const st = CFG.STANDS[CFG.PLAYER_STAND], az = CFG.APRON_Z - 60;
-    if (Math.hypot(S.p.x - st, S.p.z - az) < 22 && Math.abs(wrap180(S.hdg)) < 12) {
+    if (Math.hypot(S.p.x - st, S.p.z - az) < 22 && Math.abs(wrap180(S.hdg - 180)) < 12) {
       act.parked();
     }
   }
