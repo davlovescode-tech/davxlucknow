@@ -13,6 +13,7 @@ import { initFlight, updateFlight, setFlapsStep, toggleGear, toggleAP, toggleSpo
 import { initSystems, updateSystems, sysAct } from './js/systems.js';
 import { uiInit, uiUpdate, uiShowFlight, toggleMap, drawPanel, showTouch, hideTouch } from './js/ui.js';
 import { updateAudio, initAudio, stallWarn, gearWarn, click } from './js/audio.js';
+import { initFinder, updateFinder, openFinder } from './js/findhouse.js';
 
 const $ = q => document.querySelector(q);
 
@@ -91,6 +92,7 @@ function boot() {
     startFlight(acId, mode);
   });
   bus.on('atc', () => {});
+  initFinder(scene);
   document.getElementById('boot').style.display = 'none';
   booting = false;
   animate();
@@ -258,6 +260,7 @@ function animate() {
   }
   if (S.ac) updateCamera(dt);
   if (worldApi()) worldApi().update(dt, S.ac ? S.p : new THREE.Vector3(0, 0, 780));
+  updateFinder(dt, S.ac ? S.p : null);
   // audio
   const n1 = S.sys ? Math.max(0, ...S.sys.eng.n1) : 0;
   updateAudio(dt, n1, S.v, S.spec ? S.spec.heli : false, !S.onGround);
@@ -272,4 +275,6 @@ window.addEventListener('error', e => {
   if (booting && bm) bm.textContent = 'Error: ' + e.message;
 });
 boot();
-window.FLYX = { S, CFG, THREE, scene, camera, renderer: () => renderer, world: worldApi, composer: () => composer, act: sysAct(), step(n, dt = 0.05) { for (let i = 0; i < n; i++) { if (S.mode === 'fly' && !S.paused) { S.t += dt; updateSystems(dt); updateFlight(dt); } } } };
+window.FLYX = { S, CFG, THREE, scene, camera, renderer: () => renderer, world: worldApi, composer: () => composer, findHouse: { open: openFinder, find: fhFind, status: fhStatus }, act: sysAct(), step(n, dt = 0.05) { for (let i = 0; i < n; i++) { if (S.mode === 'fly' && !S.paused) { S.t += dt; updateSystems(dt); updateFlight(dt); } } } };
+function fhFind(q) { const i = document.getElementById('fhIn'); if (i) i.value = q; return import('./js/findhouse.js').then(m => m.doFind()); }
+function fhStatus() { return import('./js/findhouse.js').then(m => m.status()); }
