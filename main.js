@@ -1,5 +1,11 @@
 // FLYX Lucknow - main: renderer, views, input, loop
 import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CFG, S, clamp, lerp, rad, deg, KTS, FT, FPM, bus, fwd } from './js/g.js';
 import { buildWorld, worldApi } from './js/world.js';
 import { buildAircraft } from './js/aircraft.js';
@@ -12,6 +18,8 @@ const $ = q => document.querySelector(q);
 
 let renderer, scene, camera, clock = new THREE.Clock();
 let booting = true;
+const LOWQ = /Mobi|Android|iPhone/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(innerWidth, innerHeight) < 760);
+let composer = null, sunDirW = null;
 const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3(), tmpV = new THREE.Vector3();
 
 function boot() {
@@ -24,13 +32,56 @@ function boot() {
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xdfe0e6, 0.000062);
+  scene.fog = new THREE.FogExp2(0xd9dee5, 0.000056);
   camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 80000);
   buildWorld(scene, 'high');
+  sunDirW = worldApi().sunDir;
+  // physical sky environment -> PBR reflections on fuselage, glass, water
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const es = new THREE.Scene();
+    const esk = new Sky(); esk.scale.setScalar(10000);
+    const eu = esk.material.uniforms;
+    eu.turbidity.value = 3.2; eu.rayleigh.value = 1.2; eu.mieCoefficient.value = 0.003; eu.mieDirectionalG.value = 0.55;
+    eu.sunPosition.value.copy(sunDirW);
+    esk.material.fragmentShader = esk.material.fragmentShader.replace(
+      'gl_FragColor = vec4( retColor, 1.0 );',
+      'gl_FragColor = vec4( min( retColor, vec3( 1.15 ) ), 1.0 );');
+    es.add(esk);
+    scene.environment = pmrem.fromScene(es, 0.03).texture;
+    pmrem.dispose();
+  } catch (e) { /* env optional */ }
+  // keep world materials from washing out under the environment map
+  scene.traverse(o => {
+    const m = o.material;
+    if (m && (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) && m.envMapIntensity === 1) m.envMapIntensity = 0.35;
+  });
+  // post-processing: bloom + filmic grade (desktop only)
+  if (!LOWQ) {
+    try {
+      const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+      composer = new EffectComposer(renderer, rt);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.4, 0.95));
+      composer.addPass(new ShaderPass({
+        uniforms: { tDiffuse: { value: null }, uCon: { value: 1.12 }, uSat: { value: 1.14 }, uVig: { value: 1.12 } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: `uniform sampler2D tDiffuse; uniform float uCon,uSat,uVig; varying vec2 vUv;
+          void main(){ vec3 c=texture2D(tDiffuse,vUv).rgb;
+            c=clamp((c-0.5)*uCon+0.5,0.0,1.0);
+            float l=dot(c,vec3(0.2126,0.7152,0.0722));
+            c=mix(vec3(l),c,uSat);
+            vec2 d=vUv-0.5; float v=smoothstep(0.95,0.32,length(d)*uVig);
+            c*=mix(0.78,1.0,v);
+            gl_FragColor=vec4(c,1.0); }`
+      }));
+      composer.addPass(new OutputPass());
+    } catch (e) { composer = null; }
+  }
   resize();
   window.addEventListener('resize', resize);
   bindKeys();
@@ -50,12 +101,14 @@ function applyQuality(q) {
   const dpr = q === 'low' ? 1 : q === 'med' ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = q !== 'low';
+  if (composer) { composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight); }
 }
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  if (composer) composer.setSize(innerWidth, innerHeight);
 }
 
 let lastMode = 'cold';
@@ -211,7 +264,7 @@ function animate() {
   if (S.stall && Math.sin(S.t * 10) > 0.8) stallWarn();
   if (!S.onGround && S.agl < 150 && S.vs < -3.5 && !S.ctl.gear && !S.spec.heli && Math.sin(S.t * 6) > 0.6) gearWarn();
   uiUpdate(dt);
-  renderer.render(scene, camera);
+  if (composer) composer.render(); else renderer.render(scene, camera);
 }
 
 window.addEventListener('error', e => {
@@ -219,4 +272,4 @@ window.addEventListener('error', e => {
   if (booting && bm) bm.textContent = 'Error: ' + e.message;
 });
 boot();
-window.FLYX = { S, CFG, act: sysAct(), step(n, dt = 0.05) { for (let i = 0; i < n; i++) { if (S.mode === 'fly' && !S.paused) { S.t += dt; updateSystems(dt); updateFlight(dt); } } } };
+window.FLYX = { S, CFG, THREE, scene, camera, renderer: () => renderer, world: worldApi, composer: () => composer, act: sysAct(), step(n, dt = 0.05) { for (let i = 0; i < n; i++) { if (S.mode === 'fly' && !S.paused) { S.t += dt; updateSystems(dt); updateFlight(dt); } } } };
