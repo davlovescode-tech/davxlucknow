@@ -27,11 +27,15 @@ Open the site (deployed on Vercel) — pick an aircraft and press **START ENGINE
 - Ekana-style cricket stadium, TV tower
 - LKO airport (Chaudhary Charan Singh Intl) — try landing on the runway!
 
+## Find My House
+
+Press **F** (or the FIND HOUSE button) and type any Lucknow address — a street, colony or landmark ("Ratan Khand, Lucknow"), or paste coordinates like `26.8500, 81.0080`. The sim geocodes the address, drops a glowing beacon on the exact spot, teleports you into a low pass over it, and streams in the **real OSM buildings and streets** of that neighbourhood (baked city tiles around the aircraft, live Overpass data filling the gaps). Procedural filler buildings hide themselves wherever real map data loads.
+
 ## Controls
 
-**Keyboard / PC:** W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl throttle · C camera · R reset · M sound · P pause
+**Keyboard / PC:** W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl throttle · C camera · R reset · M sound · P pause · F find house
 
-**Mobile / touch:** left joystick (pitch + roll) · right throttle slider · yaw buttons · CAM button
+**Mobile / touch:** left joystick (pitch + roll) · right throttle slider · yaw buttons · CAM button · FIND button
 
 ## Landing
 
@@ -41,5 +45,11 @@ Touch down on the LKO runway (heading east–west, south-east of downtown): keep
 
 - Three.js r160 (ES module via CDN), 100% procedural geometry
 - Canvas-generated city texture, instanced buildings
+- Real-city tiles: OSM data baked per ~7×5.5 km tile, shipped gzip-compressed as base64 text (`js/lko/*.json.b64`) and decompressed in-browser via `DecompressionStream` — no build step, streams on demand
 - Arcade-realistic flight model: coordinated turns, stall sink, takeoff/landing
 - Works on laptop, phone and PC browsers
+
+## Data & credits
+
+- Buildings & streets in the Find-My-House tiles: © **OpenStreetMap contributors**, licensed under the **Open Database License (ODbL)** — [osm.org/copyright](https://osm.org/copyright)
+- Address search: Nominatim (OpenStreetMap); live gap-filling: Overpass API
