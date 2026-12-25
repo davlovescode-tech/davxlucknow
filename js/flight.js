@@ -1,6 +1,6 @@
 // FLYX Lucknow - flight model, autopilot, NAV/ILS, wind, stats
 import * as THREE from 'three';
-import { CFG, S, WAYPTS, clamp, lerp, wrap180, rad, deg, NM, FPM, FT, KTS, bearingTo, distTo, bus, fwd } from './g.js';
+import { CFG, S, WAYPTS, clamp, lerp, wrap180, rad, deg, NM, FPM, FT, KTS, bearingTo, distTo, bus, fwd, geo } from './g.js';
 import { AC_BY_ID } from './aircraft.js';
 import { animateAircraft } from './aircraft.js';
 
@@ -28,6 +28,12 @@ export function initFlight(acId, mode) {
       S.nav.ap = false;
       bus.emit('atc', { who: 'TWR', text: `${CFG.CALLSIGN}, wind 260/8, runway 27, cleared for takeoff` });
     }
+  } else if (mode === 'cruise') {
+    const at = geo(26.842, 80.985);
+    S.p.set(at.x, 760, at.z); S.hdg = 270; S.onGround = false; S.pitch = 2;
+    S.v = spec.heli ? 50 : 130; S.ctl.gear = spec.heli ? 1 : 0; S.nav.wpt = 2;
+    if (!spec.heli) S.nav.tgtSpd = 130;
+    S.nav.tgtAlt = 760;
   } else if (mode === 'approach') {
     if (spec.heli) { S.p.set(CFG.HELIPAD.x + 400, 180, CFG.HELIPAD.z + 400); S.hdg = 225; S.v = 45; S.onGround = false; S.nav.wpt = 1; }
     else {
@@ -39,6 +45,7 @@ export function initFlight(acId, mode) {
     }
   }
   S.agl = S.p.y;
+  S.cam.snap = true;
 }
 
 export function setFlapsStep(dir) {
@@ -67,8 +74,6 @@ export function updateFlight(dt) {
   ctl.yaw = clamp(S.kbd.yaw + S.touch.yaw, -1, 1);
   ctl.brake = Math.max(S.kbd.brake, S.touch.brake);
   if (ctl.thr === undefined) ctl.thr = 0;
-  // throttle from touch if using slider
-  if (S.touch.thr !== null) ctl.thr = S.touch.thr;
 
   // engines spool
   const eng = S.sys.eng;
@@ -213,10 +218,12 @@ function planeStep(dt, spec, ctl, avgN1, thrust, windVec) {
   if (S.nav.athr && !S.onGround && S.nav.tgtSpd) {
     if (S.agl < 15) { S.ctl.thr = Math.max(0, S.ctl.thr - dt * 0.6); }
     else {
-      const err = S.nav.tgtSpd - S.v;
-      S.ctl.thr = clamp(S.ctl.thr + err * dt * 0.5, 0, 1);
+      // damped by the rate the speed is changing, so the levers settle instead of swinging end to end
+      const accel = S.nav.lastV === undefined ? 0 : (S.v - S.nav.lastV) / Math.max(dt, 1e-3);
+      S.ctl.thr = clamp(S.ctl.thr + ((S.nav.tgtSpd - S.v) * 0.15 - clamp(accel, -5, 5) * 0.6) * dt, 0, 1);
     }
   }
+  S.nav.lastV = S.v;
 }
 
 function apStep(dt, spec, ctl) {
@@ -317,7 +324,7 @@ function updateNav(dt) {
 export function setSpoilers(on) { S.ctl.spoiler = on ? 1 : 0; }
 export function toggleSpoilers() { S.ctl.spoiler = S.ctl.spoiler ? 0 : 1; return !!S.ctl.spoiler; }
 export function toggleReverse() { S.ctl.rev = !S.ctl.rev; return S.ctl.rev; }
-export function setThrottle(v) { if (S.touch.thr === null || true) { S.ctl.thr = clamp(v, 0, 1); } }
+export function setThrottle(v) { if (S.nav) S.nav.athr = false; S.ctl.thr = clamp(v, 0, 1); }
 
 export function crash(reason) {
   S.crashed = true; S.crashT = 0;

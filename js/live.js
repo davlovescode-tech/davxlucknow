@@ -213,23 +213,35 @@ function sunAt(date) {
   return xyz.set(east, up, -north).normalize();
 }
 let cloudCover = 40, visibility = 8000;
-function updateSky(renderer) {
+// 'photo': a fixed late-afternoon sky. 'live': Lucknow's clock and weather.
+let skyMode = 'photo';
+try { skyMode = localStorage.getItem('flyx-sky') || 'photo'; } catch (e) { /* storage blocked */ }
+export const getSkyMode = () => skyMode;
+export function setSkyMode(m) {
+  skyMode = m; skyTick = 99;
+  try { localStorage.setItem('flyx-sky', m); } catch (e) { /* storage blocked */ }
+}
+function updateSky() {
   const W = worldApi(); if (!W) return;
-  const s = sunAt(window.FLYX_TIME ? new Date(window.FLYX_TIME) : new Date());
-  const day = clamp((s.y + 0.08) / 0.3, 0, 1), overcast = cloudCover / 100;
+  const photo = skyMode === 'photo';
+  // photo: sun a little north of west, 17 degrees up, just off the left of the opening view
+  const s = photo ? xyz.set(-0.94, 0.30, -0.16).normalize() : sunAt(window.FLYX_TIME ? new Date(window.FLYX_TIME) : new Date());
+  const day = photo ? 1 : clamp((s.y + 0.08) / 0.3, 0, 1);
+  const cover = photo ? 0.68 : cloudCover / 100, overcast = photo ? 0.25 : cover;
+  const horizon = new THREE.Color(0.012, 0.016, 0.03).lerp(photo ? new THREE.Color(0.66, 0.62, 0.56) : new THREE.Color(0.66, 0.68, 0.69), day);
   W.sunDir.copy(s);
   W.grp.traverse(o => {
-    if (o.material?.uniforms?.sunPosition) o.material.uniforms.sunPosition.value.copy(s);
-    if (o.isHemisphereLight) o.intensity = lerp(0.45, 0.55, day);
-    if (o.isDirectionalLight) o.intensity = 2.3 * day * (1 - overcast * 0.6);
+    const u = o.material?.uniforms;
+    if (u?.sunPosition && u.uCover) { u.sunPosition.value.copy(s); u.uCover.value = cover; u.uDay.value = day; u.uHorizon.value.copy(horizon); }
+    if (o.isHemisphereLight) o.intensity = lerp(0.45, 0.6, day);
+    if (o.isDirectionalLight) o.intensity = 3.0 * day * (1 - overcast * 0.45);
   });
-  const lit = 1 - overcast * 0.25;
+  const lit = photo ? 0.68 : 1 - overcast * 0.2; // the low sun leaves the land darker than the sky
   tint.setRGB(lerp(0.22, lit, day), lerp(0.27, lit, day), lerp(0.42, lit, day)); // moonlit blue at night
   for (const m of facade()) m.envMapIntensity = lerp(0.03, 0.3, day);
-  scene.fog.color.setRGB(0.012, 0.016, 0.03).lerp(new THREE.Color(0xd9dee5), day);
-  scene.fog.density = clamp(0.45 / visibility, 0.00003, 0.0006);
+  scene.fog.color.copy(horizon);
+  scene.fog.density = photo ? 0.00006 : clamp(0.45 / visibility, 0.00003, 0.0006);
   facade()[0].emissiveIntensity = (1 - day) * 0.9;
-  for (const c of W.clouds) { c.visible = overcast > 0.08; c.material.opacity = 0.25 + overcast * 0.55; c.material.color.setScalar(lerp(0.15, 1, day)); }
 }
 
 // ---------- live weather (Open-Meteo, no key) ----------
@@ -239,6 +251,7 @@ async function updateWeather() {
     const r = await fetch(u); if (!r.ok) throw new Error(r.status);
     const c = (await r.json()).current;
     cloudCover = c.cloud_cover; visibility = c.visibility || visibility;
+    CFG.QNH = Math.round(c.pressure_msl);
     CFG.WIND.dir = c.wind_direction_10m; CFG.WIND.spd = c.wind_speed_10m;
     CFG.ATIS = `D-ATIS LKO live - Wind ${String(Math.round(c.wind_direction_10m)).padStart(3, '0')}/${Math.round(c.wind_speed_10m * 1.944)}kt, Temp ${Math.round(c.temperature_2m)}C, QNH ${Math.round(c.pressure_msl)}, Visibility ${Math.round(visibility / 100) / 10}km`;
     bus.emit('toast', CFG.ATIS);
@@ -254,8 +267,10 @@ export function initLive(sc, low) {
   source.getHeader().then(h => { bz = Math.min(h.maxZoom, 14); pm = source; }).catch(e => console.warn('buildings unavailable', e.message));
   updateWeather(); setInterval(updateWeather, 600000);
 }
-export function updateLive(dt, camera, acPos, renderer) {
-  skyTick += dt; if (skyTick > 5) { skyTick = 0; updateSky(renderer); }
+export function updateLive(dt, camera, acPos) {
+  const sky = worldApi()?.sky;
+  if (sky) sky.material.uniforms.uTime.value += dt;
+  skyTick += dt; if (skyTick > 5) { skyTick = 0; updateSky(); }
   pumpBuildings();
   tick += dt; if (tick < 0.25) return; tick = 0;
   updateImagery(camera.position);

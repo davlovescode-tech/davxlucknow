@@ -1,4 +1,5 @@
 // FLYX Lucknow - UI: menu, HUD, ATC, instruments (PFD/ND/ECAM), systems panel, map, touch
+import { getSkyMode, setSkyMode } from './live.js';
 import * as THREE from 'three';
 import { CFG, S, DATA, WAYPTS, clamp, lerp, wrap180, rad, deg, KTS, FT, FPM, NM, bus, fmtT } from './g.js';
 import { AC_SPECS } from './aircraft.js';
@@ -34,9 +35,15 @@ function buildMenu() {
     <div class="mRow">
       <div class="mCol"><div class="lbl">START STATE</div>
         <div class="seg" id="segMode">
-          <button data-v="cold" class="on">COLD &amp; DARK</button>
+          <button data-v="cruise" class="on">IN FLIGHT</button>
+          <button data-v="cold">COLD &amp; DARK</button>
           <button data-v="ready">LINED UP RWY 27</button>
           <button data-v="approach">ON ILS APPROACH</button>
+        </div></div>
+      <div class="mCol"><div class="lbl">SKY</div>
+        <div class="seg" id="segSky">
+          <button data-v="photo">BRIGHT DAY</button>
+          <button data-v="live">LIVE LUCKNOW</button>
         </div></div>
       <div class="mCol"><div class="lbl">GRAPHICS</div>
         <div class="seg" id="segQ">
@@ -45,7 +52,7 @@ function buildMenu() {
           <button data-v="high" class="on">HIGH</button>
         </div></div>
     </div>
-    <button id="startBtn">START FLIGHT FROM LUCKNOW AIRPORT</button>
+    <button id="startBtn">START FLIGHT</button>
     <div class="mFoot">
       <button id="helpBtn" class="mini">CONTROLS / HELP</button>
       <div>by <b>Daviccino</b> &middot; Instagram: <b>chocosdealer</b></div>
@@ -73,6 +80,7 @@ function buildMenu() {
     c.onclick = () => { list.querySelectorAll('.acCard').forEach(x => x.classList.remove('sel')); c.classList.add('sel'); sel = sp.id; click(); };
     list.appendChild(c);
   });
+  m.querySelector(`#segSky [data-v="${getSkyMode()}"]`).classList.add('on');
   m.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
     b.parentElement.querySelectorAll('button').forEach(x => x.classList.remove('on'));
     b.classList.add('on'); click();
@@ -81,6 +89,7 @@ function buildMenu() {
     const mode = m.querySelector('#segMode .on').dataset.v;
     const q = m.querySelector('#segQ .on').dataset.v;
     S.quality = q;
+    setSkyMode(m.querySelector('#segSky .on').dataset.v);
     m.style.display = 'none';
     onMenu(sel, mode, q);
     initAudio();
@@ -228,7 +237,7 @@ function showMenuAgain() {
 
 function bindDock() {
   const q = s => el.dock.querySelector(s);
-  q('#thrS').addEventListener('input', e => { setThrottle(e.target.value / 100); S.touch.thr = null; });
+  q('#thrS').addEventListener('input', e => { setThrottle(e.target.value / 100); });
   q('#dFlap').onclick = () => { const v = setFlapsStep(1); click(); };
   q('#dFlap').oncontextmenu = e => { e.preventDefault(); setFlapsStep(-1); };
   q('#dGear').onclick = () => { const dn = toggleGear(); click(); };
@@ -299,7 +308,7 @@ function buildTouch() {
   const setT = (clientY) => {
     const r = tt.getBoundingClientRect();
     const v = clamp(1 - (clientY - r.top) / r.height, 0, 1);
-    S.touch.thr = v; S.ctl.thr = v;
+    setThrottle(v);
     tk.style.bottom = (v * (r.height - 30)) + 'px';
   };
   tt.addEventListener('pointerdown', e => { tid = e.pointerId; tt.setPointerCapture(tid); setT(e.clientY); });
@@ -473,7 +482,8 @@ export function uiUpdate(dt) {
   el.hud.querySelector('#hAt').style.display = S.nav.athr ? 'block' : 'none';
   // throttle display
   el.dock.querySelector('#thrV').textContent = Math.round(S.ctl.thr * 100) + '%';
-  if (S.touch.thr === null) el.dock.querySelector('#thrS').value = Math.round(S.ctl.thr * 100);
+  el.dock.querySelector('#thrS').value = Math.round(S.ctl.thr * 100);
+  if (el.touch) el.touch.querySelector('#thrKnob').style.bottom = (S.ctl.thr * 118) + 'px';
   el.dock.querySelector('#flapV').textContent = S.spec.heli ? '-' : S.ctl.flaps;
   el.dock.querySelector('#gearV').textContent = S.spec.heli ? 'FIX' : (S.ctl.gear ? 'DN' : 'UP');
   // warnings

@@ -14,7 +14,7 @@ button { font-family: inherit; cursor: pointer; border: none; outline: none; }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(620%); } }
 
 /* ---------- menu ---------- */
-#menu { position: fixed; inset: 0; background: linear-gradient(160deg, rgba(9,14,20,0.96), rgba(12,20,30,0.92)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 60; padding: 24px 18px; overflow: auto; }
+#menu { position: fixed; inset: 0; background: linear-gradient(160deg, rgba(9,14,20,0.96), rgba(12,20,30,0.92)); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; z-index: 60; padding: 24px 18px; overflow: auto; }
 .mTitle { font-size: 44px; font-weight: 900; letter-spacing: 5px; padding-top: 8px; }
 .mTitle span { color: #e8a33d; }
 .mSub { color: #8fa1b3; font-size: 13px; letter-spacing: 1px; text-align: center; max-width: 560px; }
@@ -161,4 +161,45 @@ button { font-family: inherit; cursor: pointer; border: none; outline: none; }
   .acCard { width: 150px; }
   .mTitle { font-size: 32px; }
   #touchUI #rudL { left: 156px; }
+}
+
+/* ---------- glass cockpit overlay ---------- */
+#hud, #instWrap { display: none !important; }
+#glass { position: fixed; inset: 0; z-index: 26; pointer-events: none; display: none; }
+.gauge { position: absolute; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.45)); }
+#hsiC { left: calc(8px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); }
+#leftC { left: calc(8px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); }
+#rightC { right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); }
+.poi { position: absolute; left: 0; top: 0; display: none; text-align: center; white-space: nowrap; font-size: 11px; line-height: 1.35; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+.poi b { display: block; background: rgba(30,40,52,0.55); padding: 1px 12px; letter-spacing: 1px; text-transform: uppercase; font-weight: 700; }
+.poi span { color: #dbe6f2; font-size: 10px; }
+.poi::after { content: ''; display: block; width: 1px; height: 14px; margin: 0 auto; background: rgba(255,255,255,0.55); }
+#warnStrip { top: calc(10px + env(safe-area-inset-top)); }
+#atcBox { top: calc(36px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(420px, 46vw); }
+body:not(.touch) #dock { max-width: min(640px, calc(100vw - 540px)); opacity: 0.4; transition: opacity .2s; }
+body:not(.touch) #dock:hover, body:not(.touch) #dock:focus-within { opacity: 1; }
+body.touch #dock { display: none !important; }
+body.touch #tBtns { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; right: 8px; top: calc(8px + env(safe-area-inset-top)); bottom: auto; max-width: min(560px, calc(100vw - 150px)); }
+body.touch #tBtns { gap: 4px; }
+body.touch #tBtns .tBtn { min-width: 42px; padding: 9px 6px; font-size: 10px; background: rgba(12,20,30,0.6); }
+body.touch #tBtns .tBtn.on { background: #14351f; }
+body.touch #thrT { right: 14px; }
+body.touch #rudL, body.touch #touchUI #rudL { left: 18px; bottom: calc(162px + env(safe-area-inset-bottom)); }
+body.touch #rudR { left: 90px; bottom: calc(162px + env(safe-area-inset-bottom)); }
+body.touch #leftC { left: 160px; }
+body.touch #rightC { right: 58px; }
+body.touch #atcBox { top: calc(58px + env(safe-area-inset-top)); width: min(320px, 44vw); }
+body:not(.touch) #toasts { bottom: 104px; }
+body.touch #toasts { bottom: auto; top: calc(100px + env(safe-area-inset-top)); }
+@media (orientation: portrait) {
+  body.touch #leftC { left: 6px; bottom: calc(214px + env(safe-area-inset-bottom)); }
+  body.touch #rightC { right: 6px; bottom: calc(214px + env(safe-area-inset-bottom)); }
+  body.touch #atcBox { top: calc(146px + env(safe-area-inset-top)); width: 88vw; }
+  body.touch #toasts { top: calc(200px + env(safe-area-inset-top)); }
+}
+
+#menu > * { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .acList { flex-wrap: nowrap; justify-content: flex-start; max-width: 100%; overflow-x: auto; padding: 4px 0 8px; }
+  .acCard { flex: 0 0 142px; }
 }

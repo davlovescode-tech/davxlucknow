@@ -6,13 +6,14 @@ import { CFG as _ } from './g.js';
 
 export function initSystems(mode) {
   const spec = S.spec;
+  const flying = mode === 'approach' || mode === 'cruise';
   S.sys = {
     bat: { on: false, lvl: mode === 'cold' ? 84 : 92, v: 0 },
     gpu: { on: false, avail: true, bleed: false },
     apu: { on: false, running: false, rpm: 0, seq: 0, gen: false },
     bleed: false,
     pumps: [false, false],
-    eng: { running: Array(spec.eng).fill(mode === 'ready' || mode === 'approach'), n1: Array(spec.eng).fill(mode === 'cold' ? 0 : 19), n2: Array(spec.eng).fill(mode === 'cold' ? 0 : 60), egt: Array(spec.eng).fill(mode === 'cold' ? 18 : 420), seq: Array(spec.eng).fill(0) },
+    eng: { running: Array(spec.eng).fill(mode === 'ready' || flying), n1: Array(spec.eng).fill(mode === 'cold' ? 0 : 19), n2: Array(spec.eng).fill(mode === 'cold' ? 0 : 60), egt: Array(spec.eng).fill(mode === 'cold' ? 18 : 420), seq: Array(spec.eng).fill(0) },
     lights: { nav: mode !== 'cold', bcn: mode !== 'cold', ldg: false, strobe: mode === 'ready', taxi: false },
     sbelt: true, pbrk: mode === 'cold', chocks: mode === 'cold', evacArmed: false,
     fuel: { kg: mode === 'cold' ? spec.fuel * 0.42 : spec.fuel },
@@ -21,16 +22,16 @@ export function initSystems(mode) {
     power: false, dc: 0,
   };
   if (mode === 'ready') { S.sys.bat.on = true; S.sys.pumps = [true, true]; S.ctl.thr = 0; }
-  if (mode === 'approach') { S.sys.bat.on = true; S.sys.pumps = [true, true]; S.sys.apu.running = true; S.sys.apu.on = true; S.nav.athr = true; S.ctl.thr = 0.4; }
+  if (flying) { S.sys.bat.on = true; S.sys.pumps = [true, true]; S.sys.apu.running = true; S.sys.apu.on = true; S.nav.athr = true; S.ctl.thr = mode === 'cruise' ? 0.62 : 0.4; }
   S.gnd = {
-    phase: mode === 'approach' ? 'departure' : (mode === 'ready' ? 'taxi' : 'atstand'), pushPhase: null, pushT: 0, pushFrom: null,
+    phase: flying ? 'departure' : (mode === 'ready' ? 'taxi' : 'atstand'), pushPhase: null, pushT: 0, pushFrom: null,
     fuelTruck: 'depot', refuel: false, refuelP: 0,
     bag: 'depot', bagging: false, bagP: 0,
     boarding: false, boardP: 0, bus: 'idle',
     evac: null, evacT: 0,
   };
   S.checklist = [];
-  if (mode !== 'approach') {
+  if (!flying) {
     bus.emit('atc', { who: 'ATIS', text: CFG.ATIS });
     if (mode === 'cold') bus.emit('atc', { who: 'RAMP', text: `Welcome to Lucknow CCS Intl. Stand A2. Ground power and crew available - start your systems.` });
     if (mode === 'ready') bus.emit('atc', { who: 'GND', text: `${CFG.CALLSIGN}, holding runway 27. Call when ready for departure.` });

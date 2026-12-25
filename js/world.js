@@ -1,6 +1,6 @@
 // FLYX Lucknow - world builder: sky, terrain, real city layout, VILK airport, ground life
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { createSky } from './sky.js';
 import { CFG, DATA, S, lerp, clamp, rad, geo, bus } from './g.js';
 import { buildAircraft } from './aircraft.js';
 
@@ -54,40 +54,14 @@ export function buildWorld(scene, quality) {
   const grp = new THREE.Group(); scene.add(grp);
   const hi = quality === 'high', med = quality !== 'low';
 
-  // ---------- SKY (physical Rayleigh/Mie scattering - MSFS-style) ----------
-  const sky = new Sky(); sky.scale.setScalar(70000);
-  const su = sky.material.uniforms;
-  su.turbidity.value = 3.2; su.rayleigh.value = 1.2; su.mieCoefficient.value = 0.003; su.mieDirectionalG.value = 0.55;
-  const sunDir = new V(-0.76, 0.36, 0.54).normalize();
-  su.sunPosition.value.copy(sunDir);
-  // clamp the sun disk so bloom + ACES render it white-hot instead of a yellow blob
-  sky.material.fragmentShader = sky.material.fragmentShader.replace(
-    'gl_FragColor = vec4( retColor, 1.0 );',
-    'gl_FragColor = vec4( min( retColor, vec3( 5.0 ) ), 1.0 );');
+  // ---------- SKY (cloud deck is painted by the dome shader, see sky.js) ----------
+  const sky = createSky(!hi || /Mobi|Android|iPhone/i.test(navigator.userAgent));
+  const sunDir = sky.material.uniforms.sunPosition.value.clone();
   grp.add(sky);
-  // clouds - puffy cumulus clusters drifting over the plains
-  const cloudTex = tex(256, 256, (c) => {
-    const g = c.createRadialGradient(128, 128, 10, 128, 128, 128);
-    g.addColorStop(0, 'rgba(255,252,246,0.95)'); g.addColorStop(0.55, 'rgba(250,246,238,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = g; c.fillRect(0, 0, 256, 256);
-  });
-  const clouds = [];
-  const nCl = hi ? 26 : 12;
-  for (let i = 0; i < nCl; i++) {
-    const cx = -15000 + Math.random() * 36000, cz = -16000 + Math.random() * 26000;
-    const cy = 1150 + Math.random() * 1600;
-    const n = 3 + (Math.random() * 4 | 0);
-    for (let k = 0; k < n; k++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.45 + Math.random() * 0.3, depthWrite: false }));
-      sp.position.set(cx + (Math.random() - 0.5) * 950, cy + (Math.random() - 0.5) * 170, cz + (Math.random() - 0.5) * 950);
-      const s = 500 + Math.random() * 1100; sp.scale.set(s, s * 0.5, 1);
-      grp.add(sp); clouds.push(sp);
-    }
-  }
-
+  const clouds = []; // the old sprite puffs are gone
   // ---------- LIGHTS ----------
-  const hemi = new THREE.HemisphereLight(0xbcd4ee, 0x8a7f60, 0.38); grp.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffe9cf, 2.3);
+  const hemi = new THREE.HemisphereLight(0xbcd4ee, 0x8a7f60, 0.5); grp.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffe0ba, 3.0);
   sun.position.copy(sunDir).multiplyScalar(900);
   if (med) {
     sun.castShadow = true;
@@ -1207,14 +1181,13 @@ export function buildWorld(scene, quality) {
     if (added) for (const cd of carData) { cd.rt = pick(); cd.t = Math.random(); }
   }
   W = {
-    grp, sun, sunTarget, sunDir, clouds, vehicles: veh, papis, papiL,
+    grp, sky, sun, sunTarget, sunDir, clouds, vehicles: veh, papis, papiL,
     realCover,
     update(dt, acPos) {
       if (med) {
         sun.position.set(acPos.x + sunDir.x * 1400, acPos.y + sunDir.y * 1400, acPos.z + sunDir.z * 1400);
         sunTarget.position.set(acPos.x, acPos.y, acPos.z);
       }
-      sky.position.set(acPos.x, 0, acPos.z);
       for (const c2 of clouds) { c2.position.x += 3.2 * dt; if (c2.position.x > 21000) c2.position.x = -21000; }
       const tt = S.t;
       for (let i = 0; i < nCars; i++) {

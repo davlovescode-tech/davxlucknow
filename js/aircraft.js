@@ -1,14 +1,15 @@
 // FLYX Lucknow - procedural aircraft: A320, A380, G650 private jet, B-2, ALH Dhruv (helicopter)
 import * as THREE from 'three';
 import { rad } from './g.js';
+import { buildA320Airframe, FY } from './a320.js';
 
 export const AC_SPECS = [
   {
-    id: 'a320', name: 'Airbus A320neo', sub: 'Air India - VT-EXI', cat: 'AIRLINER',
+    id: 'a320', name: 'Airbus A320neo', sub: 'FLYX - VT-FLY', cat: 'AIRLINER',
     mass: 62000, thrust: 240000, S: 122, cl0: 0.25, clS: 5.8, cd0: 0.026,
     vS: 56, vR: 69, vApp: 66, vMax: 205, fuel: 16000, flow: 0.85, pax: 180,
     eng: 2, heli: false, flaps: [0, 1, 2, 3, 4], flapCL: [0, 0.10, 0.22, 0.34, 0.46], flapD: [0, 0.004, 0.011, 0.02, 0.035],
-    len: 37.6, span: 35.8, h: 11.8, camDist: 52, camH: 14, doors: ['1L', '2L', 'CARGO'],
+    len: 37.6, span: 35.8, h: 11.8, camDist: 66, camH: 14, doors: ['1L', '2L', 'CARGO'],
   },
   {
     id: 'a380', name: 'Airbus A380-800', sub: 'Air India - VT-EVJ', cat: 'SUPERJUMBO',
@@ -48,30 +49,6 @@ function canvasTex(w, h, draw) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
-}
-function airIndiaFuselage(titles = 'AIR INDIA') {
-  return canvasTex(2048, 256, (c) => {
-    c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, 2048, 256);
-    c.fillStyle = '#d9d4c8'; c.fillRect(0, 190, 2048, 66); // belly
-    // red cheatline
-    c.fillStyle = '#c8102e'; c.fillRect(0, 150, 2048, 10);
-    c.fillStyle = '#d4a24e'; c.fillRect(0, 160, 2048, 5);
-    // windows: two rows
-    c.fillStyle = '#1d262e';
-    for (let x = 120; x < 1960; x += 26) {
-      c.fillRect(x, 92, 14, 16);
-      c.fillRect(x, 120, 14, 16);
-    }
-    // doors
-    c.strokeStyle = '#8a8578'; c.lineWidth = 3;
-    for (const dx of [170, 620, 1180, 1560]) { c.strokeRect(dx, 70, 34, 92); }
-    // titles
-    c.font = 'bold 44px Arial'; c.fillStyle = '#c8102e'; c.textAlign = 'center';
-    c.fillText(titles, 1050, 62);
-    // registration
-    c.font = 'bold 30px Arial'; c.fillStyle = '#3a3a3a';
-    c.fillText('VT-FLY', 380, 235);
-  });
 }
 function airIndiaTail() {
   return canvasTex(512, 512, (c) => {
@@ -313,58 +290,22 @@ function addFuselageDetails(g, r, zNose, zTail, opts = {}) {
 function buildAirliner(spec, opts) {
   const ac = { spec, group: new THREE.Group() };
   const g = ac.group; g.rotation.order = 'YXZ';
-  const fusTex = airIndiaFuselage();
-  const tailTex = airIndiaTail();
   const fmat = new THREE.MeshPhysicalMaterial({ color: 0xf5f3ee, roughness: 0.38, metalness: 0.2, clearcoat: 0.55, clearcoatRoughness: 0.42, envMapIntensity: 1.0 });
   const wmat = new THREE.MeshPhysicalMaterial({ color: 0xeff0f2, roughness: 0.36, metalness: 0.16, clearcoat: 0.45, clearcoatRoughness: 0.3, envMapIntensity: 1.0 });
   const smat = new THREE.MeshPhysicalMaterial({ color: 0x111c26, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.6 });
 
   if (spec.id === 'a320') {
-    // fuselage
-    const pts = [[0.01, -18.8], [1.4, -18.0], [1.85, -16.2], [1.95, -13.0], [1.95, 10.0], [1.5, 15.4], [0.9, 17.6], [0.35, 18.8]];
-    const f = lathe(pts, 24, fmat);
-    f.rotation.x = -Math.PI / 2; f.position.y = 2.4; f.castShadow = true;
-    f.scale.set(1, 1.08, 1); g.add(f);
-    addFuselageDetails(g, 1.95, -15.5, 12.0, { winY: 3.05, clY: 2.55, tY: 3.6, tZ: -6.0, titles: 'AIR INDIA', doors: [-12.5, -2.0, 7.5], doorY: 2.6 });
-    // wings (swept, slight dihedral)
-    const wingL = sweptWing(-16.4, 7.2, 1.9, 4.6, 0.55, wmat);
-    wingL.position.set(0.5, 1.35, -1.2); wingL.rotation.z = rad(5); wingL.castShadow = true; g.add(wingL);
-    const wingR = sweptWing(16.4, 7.2, 1.9, 4.6, 0.55, wmat);
-    wingR.position.set(0.5, 1.35, -1.2); wingR.rotation.z = rad(-5); wingR.castShadow = true; g.add(wingR);
-    // sharklets
-    for (const s of [-1, 1]) {
-      const sk = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 1.7), wmat);
-      sk.position.set(s * 16.6, 3.0, -3.6); sk.rotation.z = s * rad(12); g.add(sk);
-    }
-    // tail
-    const vt = fin(6.6, 6.0, 2.4, 3.6, 0.4, wmat);
-    vt.position.set(0, 4.5, 16.5); vt.castShadow = true; g.add(vt);
-    const tailPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tailTex, toneMapped: false, side: THREE.DoubleSide }));
-    tailPlane.scale.set(5.2, 6.2, 1); tailPlane.rotation.y = Math.PI / 2; tailPlane.position.set(0, 7.2, 14.6); tailPlane.rotation.z = rad(8);
-    tailPlane.rotation.order = 'ZYX';
-    g.add(tailPlane);
-    const ht = sweptWing(-6.2, 3.4, 1.3, 2.4, 0.3, wmat);
-    ht.position.set(0.4, 3.5, 12.0); ht.rotation.z = rad(5); g.add(ht);
-    const htR = sweptWing(6.2, 3.4, 1.3, 2.4, 0.3, wmat);
-    htR.position.set(0.4, 3.5, 12.0); htR.rotation.z = rad(-5); g.add(htR);
-    // engines
-    ac.fans = [];
-    for (const s of [-1, 1]) {
-      const e = engineNacelle(0.95, 3.4, fanTex);
-      e.g.position.set(s * 5.6, 1.25, -4.0);
-      const pyl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.0, 2.0), wmat);
-      pyl.position.set(s * 5.6, 2.0, -4.0); g.add(pyl);
-      g.add(e.g); ac.fans.push(e.fan);
-    }
+    buildA320Airframe(ac, fanTex);
+    const Y = FY;
     buildGear(ac, [
-      { x: 0, y: 1.0, z: -13.5, sr: 0.18, wheels: [{ x: -0.32, z: 0, r: 0.45 }, { x: 0.32, z: 0, r: 0.45 }] },
-      { x: -3.8, y: 1.0, z: 2.2, sr: 0.24, wheels: [{ x: -0.4, z: 0, r: 0.62 }, { x: 0.4, z: 0, r: 0.62 }] },
-      { x: 3.8, y: 1.0, z: 2.2, sr: 0.24, wheels: [{ x: -0.4, z: 0, r: 0.62 }, { x: 0.4, z: 0, r: 0.62 }] },
+      { x: 0, y: Y - 1.3, z: -13.5, sr: 0.16, wheels: [{ x: -0.32, z: 0, r: 0.45 }, { x: 0.32, z: 0, r: 0.45 }] },
+      { x: -3.8, y: Y - 0.95, z: 1.2, sr: 0.22, wheels: [{ x: -0.42, z: 0, r: 0.62 }, { x: 0.42, z: 0, r: 0.62 }] },
+      { x: 3.8, y: Y - 0.95, z: 1.2, sr: 0.22, wheels: [{ x: -0.42, z: 0, r: 0.62 }, { x: 0.42, z: 0, r: 0.62 }] },
     ]);
-    buildCockpit(ac, spec, new THREE.Vector3(0, 3.1, -15.4), 2.0, true);
+    buildCockpit(ac, spec, new THREE.Vector3(0, Y + 0.75, -15.4), 2.0, true);
     buildSlides(ac, [
-      { id: '1L', x: -1.95, y: 2.0, z: -10.5 }, { id: '2L', x: -1.95, y: 2.0, z: 8.0 },
-      { id: '1R', x: 1.95, y: 2.0, z: -10.5 }, { id: '2R', x: 1.95, y: 2.0, z: 8.0 },
+      { id: '1L', x: -1.97, y: Y - 0.5, z: -13.4 }, { id: '2L', x: -1.97, y: Y - 0.5, z: 11.0 },
+      { id: '1R', x: 1.97, y: Y - 0.5, z: -13.4 }, { id: '2R', x: 1.97, y: Y - 0.5, z: 11.0 },
     ]);
   } else {
     // A380: double-deck fuselage
@@ -384,7 +325,7 @@ function buildAirliner(spec, opts) {
     }
     const vt = fin(8.6, 10.5, 3.8, 5.0, 0.5, wmat);
     vt.position.set(0, 8.4, 30.5); vt.castShadow = true; g.add(vt);
-    const tailPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tailTex, toneMapped: false, side: THREE.DoubleSide }));
+    const tailPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: airIndiaTail(), toneMapped: false, side: THREE.DoubleSide }));
     tailPlane.scale.set(9.5, 11.0, 1); tailPlane.rotation.y = Math.PI / 2; tailPlane.position.set(0, 13.0, 27.0); tailPlane.rotation.z = rad(7);
     g.add(tailPlane);
     const htL = sweptWing(-11.0, 6.4, 2.4, 3.6, 0.4, wmat);
@@ -572,7 +513,7 @@ export function buildAircraft(id, opts = {}) {
   else ac = buildHeli(spec);
   ac.heli = spec.heli;
   ac.doors = [];
-  const defs = (spec.id === 'a320') ? [[-1.95, 1.7, -10.5], [1.95, 1.7, -10.5], [-1.95, 1.7, 8.0]]
+  const defs = (spec.id === 'a320') ? [[-1.97, 2.9, -13.4], [1.97, 2.9, -13.4], [-1.97, 2.9, 11.0]]
     : (spec.id === 'a380') ? [[-3.75, 4.0, -20.0], [3.75, 4.0, -20.0], [-3.75, 4.0, -2.0], [-3.75, 4.0, 10.0], [-3.75, 4.0, 22.0]]
     : (spec.id === 'g650') ? [[-1.7, 1.5, -6.0], [1.7, 1.5, -6.0]]
     : [];
@@ -605,7 +546,16 @@ function addNavLights(ac) {
     const m = new THREE.SpriteMaterial({ map: glowTex(color), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
     const sp3 = new THREE.Sprite(m); sp3.scale.setScalar(s); sp3.position.set(x, y, z); g.add(sp3); return sp3;
   };
-  ac.lights = {
+  // position and size overrides for the lofted A320
+  const a320 = sp2.id === 'a320';
+  ac.lights = a320 ? {
+    navL: mk('#ff2418', -17.7, FY + 0.6, 3.6, 0.9),
+    navR: mk('#28e05f', 17.7, FY + 0.6, 3.6, 0.9),
+    tail: mk('#ffffff', 0, FY + 1.05, 19.0, 0.8),
+    bcn: mk('#ff2a1e', 0, FY + 2.25, -2, 1.1),
+    strL: mk('#e8f4ff', -17.9, FY + 0.6, 4.6, 1.5),
+    strR: mk('#e8f4ff', 17.9, FY + 0.6, 4.6, 1.5),
+  } : {
     navL: mk('#ff2418', heli ? -1.9 : -half, heli ? 1.6 : 1.5, midZ, 2.4),
     navR: mk('#28e05f', heli ? 1.9 : half, heli ? 1.6 : 1.5, midZ, 2.4),
     tail: mk('#ffffff', 0, heli ? 2.2 : topY, tailZ, 2.0),

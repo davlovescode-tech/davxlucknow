@@ -6,14 +6,18 @@ A high-quality 3D browser flight simulator over **Lucknow, India** — built wit
 
 ## Play
 
-Open the site (deployed on Vercel) — pick an aircraft and press **START ENGINE**.
+Open the site (deployed on Vercel), pick an aircraft and press **START FLIGHT**.
+
+- **Start state:** *In flight* (default) puts you over Gomti Nagar at 2,500 ft. Cold & dark, lined up and ILS approach are still there.
+- **Sky:** *Bright day* (default) is a fixed late-afternoon sky. *Live Lucknow* follows the city's real time and weather.
+- **On screen:** compass top-left; speed, engines, fuel and angle of attack bottom-left; flaps, gear, altitude and vertical speed bottom-right; nearby landmarks are labelled with their distance.
 
 ## Aircraft
 
 | Aircraft | Style | Top speed |
 | --- | --- | --- |
 | Airbus A380 | Indian livery (red/orange stripes) | ~900 km/h |
-| Airbus A320 | Indian livery | ~800 km/h |
+| Airbus A320neo | FLYX blue-and-white house livery | ~800 km/h |
 | Private Jet | Nawab-style luxury | ~730 km/h |
 | B-2 Spirit | Stealth wing with IAF roundels | ~860 km/h |
 | Helicopter | Full collective + rotor physics | ~220 km/h |
@@ -43,7 +47,7 @@ Press the **HOUSE** button (or FIND MY HOUSE in the menu) and type any Lucknow a
 
 **Keyboard / PC:** W/S pitch · A/D yaw · Shift/Ctrl throttle · ↑/↓ also pitch · ←/→ roll · F flaps (Shift+F retract) · G gear · Space spoilers · B brake · R reverse thrust · Y autopilot · V or 1–5 camera · C cockpit · M map · P pause. Find My House is the HOUSE button
 
-**Mobile / touch:** left joystick (pitch + roll) · right throttle slider · yaw buttons · CAM button · FIND button
+**Mobile / touch:** left joystick (pitch + roll) · right throttle slider · rudder buttons · FLAP, GEAR, BRK, SPL, CAM, MAP, SYS, AP, HOUSE and MENU along the top. Moving the throttle switches the autothrottle off.
 
 ## Landing
 
