@@ -85,7 +85,7 @@ export function updateFlight(dt) {
 
   // wind
   windT += dt;
-  const windVec = new THREE.Vector3(Math.sin(rad(CFG.WIND.dir)), 0, -Math.cos(rad(CFG.WIND.dir))).multiplyScalar(CFG.WIND.spd);
+  const windVec = new THREE.Vector3(Math.sin(rad(CFG.WIND.dir + 180)), 0, -Math.cos(rad(CFG.WIND.dir + 180))).multiplyScalar(CFG.WIND.spd);
 
   if (spec.heli) { heliStep(dt, spec, ctl, thrust, windVec); }
   else { planeStep(dt, spec, ctl, avgN1, thrust, windVec); }

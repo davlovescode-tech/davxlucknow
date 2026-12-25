@@ -211,7 +211,8 @@ function buildTileData(data, tag) {
   if (gR) {
     const rmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.0 });
     const m = new THREE.Mesh(gR, rmat);
-    m.receiveShadow = true; m.userData.tile = tag;
+    m.receiveShadow = true; m.userData.tile = tag; m.userData.standIn = true;
+    m.visible = !window.FLYX?.live().imagery;
     grp.add(m);
   }
   grp.userData.counts = { b: nb, r: data.r.length };

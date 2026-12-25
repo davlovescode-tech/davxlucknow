@@ -29,6 +29,12 @@ Open the site (deployed on Vercel) — pick an aircraft and press **START ENGINE
 
 The whole baked map loads at start. Six central tiles (`t_1_2`, `t_2_1`, `t_2_2`, `t_2_3`, `t_3_2`, `t_3_3`) are listed in `js/lko/man.json` but were never committed, so the player's browser downloads them from OpenStreetMap (Overpass) on first visit and caches them. To ship them with the site instead, add those files to `js/lko/`.
 
+## Live layers
+
+- **Satellite ground:** Esri World Imagery (© Esri, Maxar, Earthstar Geographics). Esri expects public apps to use an API key from a free ArcGIS developer account and to follow its terms; do that before promoting the site.
+- **Buildings:** Google, Microsoft and OpenStreetMap footprints combined by [VIDA](https://source.coop/vida/google-microsoft-osm-open-buildings) (ODbL). Outlines are real; heights and facades are estimated.
+- **Weather and time:** current Lucknow weather from [Open-Meteo](https://open-meteo.com) (CC BY 4.0; free tier is non-commercial), sun position from the clock.
+
 ## Find My House
 
 Press the **HOUSE** button (or FIND MY HOUSE in the menu) and type any Lucknow address — a street, colony or landmark ("Ratan Khand, Lucknow"), or paste coordinates like `26.8500, 81.0080`. The sim geocodes the address, drops a glowing beacon on the exact spot, teleports you into a low pass over it, and streams in the **real OSM buildings and streets** of that neighbourhood (baked city tiles around the aircraft, live Overpass data filling the gaps). Procedural filler buildings hide themselves wherever real map data loads.

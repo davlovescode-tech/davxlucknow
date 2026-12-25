@@ -203,13 +203,13 @@ export function buildWorld(scene, quality) {
     for (let k = 0; k < n; k++) {
       const at = t => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
       const mesh = ribbon([at(k / n), at((k + 1) / n)], r.w, 0.15, r.maj ? roadMatMaj : roadMat);
-      grp.add(mesh); standIns.push({ mesh, ...at((k + 0.5) / n) });
+      mesh.userData.standIn = true; grp.add(mesh); standIns.push({ mesh, ...at((k + 0.5) / n) });
     }
   }
 
   // Rail embankments
   const railMat = new THREE.MeshStandardMaterial({ color: 0x716a5e, roughness: 1 });
-  for (const rl of DATA.rail) grp.add(ribbon(rl, 10, 0.12, railMat));
+  for (const rl of DATA.rail) { const m = ribbon(rl, 10, 0.12, railMat); m.userData.standIn = true; grp.add(m); }
 
   // ---------- BRIDGES over the Gomti ----------
   for (const b of DATA.bridges) {
@@ -235,10 +235,10 @@ export function buildWorld(scene, quality) {
 
   // ---------- GOMTI RIVER WATER ----------
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x39698c, roughness: 0.24, metalness: 0.55, envMapIntensity: 0.85 });
-  grp.add(ribbon(DATA.river, 84, 0.24, waterMat));
+  const river = ribbon(DATA.river, 84, 0.24, waterMat); river.userData.standIn = true; grp.add(river);
   for (const lk of DATA.lakes) {
     const w = new THREE.Mesh(new THREE.CircleGeometry(1, 32), waterMat);
-    w.scale.set(lk.rx, lk.ry, 1); w.rotation.x = -Math.PI / 2; w.position.set(lk.x, 0.24, lk.z); grp.add(w);
+    w.userData.standIn = true; w.scale.set(lk.rx, lk.ry, 1); w.rotation.x = -Math.PI / 2; w.position.set(lk.x, 0.24, lk.z); grp.add(w);
   }
   // drifting sun glints on the water (MSFS-style sparkle)
   const glintTex = tex(128, 32, (c) => {
@@ -251,7 +251,7 @@ export function buildWorld(scene, quality) {
   });
   glintTex.wrapS = glintTex.wrapT = THREE.RepeatWrapping; glintTex.repeat.set(26, 1);
   const glintMat = new THREE.MeshBasicMaterial({ map: glintTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5 });
-  grp.add(ribbon(DATA.river, 58, 0.3, glintMat, 0.012));
+  const glints = ribbon(DATA.river, 58, 0.3, glintMat, 0.012); glints.userData.standIn = true; grp.add(glints);
 
   // ---------- CITY BUILDINGS ----------
   const bpal = [0xc9c0b0, 0xbfae96, 0xa8a09a, 0xcbb69a, 0xb0a394, 0x9fb0b8, 0xc7b299];
@@ -325,6 +325,7 @@ export function buildWorld(scene, quality) {
     m4.makeRotationY(rnd2() * 3.14); m4.setPosition(p.x, 0, p.z); m4.scale(new V(8 + rnd2() * 14, 3.5 + rnd2() * 5, 8 + rnd2() * 14));
     bMesh.setMatrixAt(bi, m4); col.setHex(bpal[(rnd2() * bpal.length) | 0]).multiplyScalar(0.9); bMesh.setColorAt(bi, col); bi++;
   }
+  bMesh.userData.standIn = true;
   grp.add(bMesh);
   // per-instance positions, used to suppress filler where real OSM buildings load (findhouse)
   const instN = bi;
@@ -385,6 +386,7 @@ export function buildWorld(scene, quality) {
       const a = rnd2() * Math.PI * 2; put(Math.cos(a) * 2300, Math.sin(a) * 1700 + 300);
     }
     while (ti < nT) { put(-10000 + rnd2() * 26000, -14000 + rnd2() * 18000); }
+    tr.userData.standIn = cr.userData.standIn = true;
     grp.add(tr, cr);
   }
 
