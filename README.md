@@ -27,13 +27,15 @@ Open the site (deployed on Vercel) — pick an aircraft and press **START ENGINE
 - Ekana-style cricket stadium, TV tower
 - LKO airport (Chaudhary Charan Singh Intl) — try landing on the runway!
 
+The whole baked map loads at start. Six central tiles (`t_1_2`, `t_2_1`, `t_2_2`, `t_2_3`, `t_3_2`, `t_3_3`) are listed in `js/lko/man.json` but were never committed, so the player's browser downloads them from OpenStreetMap (Overpass) on first visit and caches them. To ship them with the site instead, add those files to `js/lko/`.
+
 ## Find My House
 
-Press **F** (or the FIND HOUSE button) and type any Lucknow address — a street, colony or landmark ("Ratan Khand, Lucknow"), or paste coordinates like `26.8500, 81.0080`. The sim geocodes the address, drops a glowing beacon on the exact spot, teleports you into a low pass over it, and streams in the **real OSM buildings and streets** of that neighbourhood (baked city tiles around the aircraft, live Overpass data filling the gaps). Procedural filler buildings hide themselves wherever real map data loads.
+Press the **HOUSE** button (or FIND MY HOUSE in the menu) and type any Lucknow address — a street, colony or landmark ("Ratan Khand, Lucknow"), or paste coordinates like `26.8500, 81.0080`. The sim geocodes the address, drops a glowing beacon on the exact spot, teleports you into a low pass over it, and streams in the **real OSM buildings and streets** of that neighbourhood (baked city tiles around the aircraft, live Overpass data filling the gaps). Procedural filler buildings hide themselves wherever real map data loads.
 
 ## Controls
 
-**Keyboard / PC:** W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl throttle · C camera · R reset · M sound · P pause · F find house
+**Keyboard / PC:** W/S pitch · A/D yaw · Shift/Ctrl throttle · ↑/↓ also pitch · ←/→ roll · F flaps (Shift+F retract) · G gear · Space spoilers · B brake · R reverse thrust · Y autopilot · V or 1–5 camera · C cockpit · M map · P pause. Find My House is the HOUSE button
 
 **Mobile / touch:** left joystick (pitch + roll) · right throttle slider · yaw buttons · CAM button · FIND button
 

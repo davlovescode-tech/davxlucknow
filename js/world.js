@@ -32,7 +32,7 @@ function ribbon(pts, width, y, mat, uvScale = 0.05) {
     acc += segl[Math.min(i, segl.length-1)] || 0;
   }
   for (let i = 0; i < pts.length - 1; i++) {
-    const k = i * 2; idx.push(k, k+1, k+2, k+1, k+3, k+2);
+    const k = i * 2; idx.push(k, k+2, k+1, k+1, k+2, k+3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -173,12 +173,6 @@ export function buildWorld(scene, quality) {
     c.strokeStyle = '#4d7f9d'; c.lineWidth = 100 / TXW * cw; c.stroke();
     c.strokeStyle = '#5d8dab'; c.lineWidth = 70 / TXW * cw; c.stroke();
     for (const lk of DATA.lakes) { c.fillStyle = '#4d7f9d'; c.beginPath(); c.ellipse(gx(lk.x), gz(lk.z), lk.rx / TXW * cw, lk.ry / TXH * ch, 0, 0, 7); c.fill(); }
-    // whole road network painted in (visible from altitude like MSFS)
-    for (const r of DATA.roads) {
-      c.strokeStyle = r.maj ? 'rgba(120,116,108,0.9)' : 'rgba(126,122,114,0.55)';
-      c.lineWidth = Math.max(1.6, r.w * 1.7 / TXW * cw);
-      c.beginPath(); r.pts.forEach((p, i) => i ? c.lineTo(gx(p.x), gz(p.z)) : c.moveTo(gx(p.x), gz(p.z))); c.stroke();
-    }
     // industrial bands (Aishbagh / Alambagh sheds)
     for (const ip of [geo(26.8220, 80.9130), geo(26.8050, 80.9000)]) {
       c.save(); c.translate(gx(ip.x), gz(ip.z)); c.rotate(0.4);
@@ -203,7 +197,15 @@ export function buildWorld(scene, quality) {
   // Major real roads as crisp ribbons
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x4f5153, roughness: 0.9 });
   const roadMatMaj = new THREE.MeshStandardMaterial({ color: 0x565a5e, roughness: 0.88 });
-  for (const r of DATA.roads) grp.add(ribbon(r.pts, r.w, 0.15, r.maj ? roadMatMaj : roadMat));
+  const standIns = []; // short pieces, so each can be removed when real roads cover it
+  for (const r of DATA.roads) for (let i = 1; i < r.pts.length; i++) {
+    const a = r.pts[i - 1], b = r.pts[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 200);
+    for (let k = 0; k < n; k++) {
+      const at = t => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+      const mesh = ribbon([at(k / n), at((k + 1) / n)], r.w, 0.15, r.maj ? roadMatMaj : roadMat);
+      grp.add(mesh); standIns.push({ mesh, ...at((k + 0.5) / n) });
+    }
+  }
 
   // Rail embankments
   const railMat = new THREE.MeshStandardMaterial({ color: 0x716a5e, roughness: 1 });
@@ -338,7 +340,7 @@ export function buildWorld(scene, quality) {
     const trunk = new THREE.CylinderGeometry(0.5, 0.7, 4, 5); trunk.translate(0, 2, 0);
     const crown = new THREE.SphereGeometry(3.6, 6, 5); crown.translate(0, 6.4, 0); crown.scale(1, 1.25, 1);
     const tr = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: 0x6b4f33, roughness: 1 }), nT);
-    const cr = new THREE.InstancedMesh(crown, new THREE.MeshStandardMaterial({ color: 0x4a7032, roughness: 1 }), nT);
+    const cr = new THREE.InstancedMesh(crown, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), nT);
     let ti = 0;
     const put = (x, z) => {
       const s = 0.8 + rnd2() * 1.5;
@@ -1168,20 +1170,39 @@ export function buildWorld(scene, quality) {
   // ---------- EXPORT API ----------
   // hide procedural filler instances inside tiles where real OSM buildings loaded
   const suppressed = new Set();
-  function realCover(rects) {
+  const realRoutes = [];
+  let routeLen = 0;
+  const pick = () => { let d = Math.random() * routeLen; for (const rt of realRoutes) if ((d -= rt.tot) <= 0) return rt; return realRoutes[0]; };
+  function realCover(rect, lines) {
+    const inside = (x, z) => x >= rect.x0 && x <= rect.x1 && z >= rect.z0 && z <= rect.z1;
+    for (const p of standIns) if (inside(p.x, p.z)) grp.remove(p.mesh);
+    // 30 m grid of cells that a real road passes through
+    const cells = new Set();
+    for (const { pts } of lines) for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 15) || 1;
+      for (let k = 0; k <= n; k++) cells.add(Math.floor((a.x + (b.x - a.x) * k / n) / 30) + ',' + Math.floor((a.z + (b.z - a.z) * k / n) / 30));
+    }
     const ia = bMesh.instanceMatrix.array;
     let changed = false;
     for (let i = 0; i < instN; i++) {
       if (suppressed.has(i)) continue;
       const x = instXY[i * 2], z = instXY[i * 2 + 1];
-      for (const rc of rects) {
-        if (x >= rc.x0 && x <= rc.x1 && z >= rc.z0 && z <= rc.z1) {
-          ia[i * 16] = 0; ia[i * 16 + 5] = 0; ia[i * 16 + 10] = 0;
-          suppressed.add(i); changed = true; break;
-        }
+      // drop filler where the area has real buildings, or where it would sit on a real road
+      if ((rect.rich && inside(x, z)) || cells.has(Math.floor(x / 30) + ',' + Math.floor(z / 30))) {
+        ia[i * 16] = 0; ia[i * 16 + 5] = 0; ia[i * 16 + 10] = 0;
+        suppressed.add(i); changed = true;
       }
     }
     if (changed) bMesh.instanceMatrix.needsUpdate = true;
+    // move traffic onto the real main roads
+    let added = false;
+    for (const { cls, pts } of lines) {
+      if (cls > 4 && cls < 9) continue;
+      const seg = []; let tot = 0;
+      for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z) || 0.01; seg.push(d); tot += d; }
+      if (tot > 300) { realRoutes.push({ pts, seg, tot }); routeLen += tot; added = true; }
+    }
+    if (added) for (const cd of carData) { cd.rt = pick(); cd.t = Math.random(); }
   }
   W = {
     grp, sun, sunTarget, sunDir, clouds, vehicles: veh, papis, papiL,

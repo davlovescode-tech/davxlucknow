@@ -4,12 +4,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, S, geo, bus, clamp, distTo, bearingTo } from './g.js';
 import { click } from './audio.js';
+import { worldApi } from './world.js';
 
 const G = geo, V = THREE.Vector3;
 const TILE_BASE = 'js/lko/';
 const Q = 2; // bake quantization step (m)
 const CLS_W = [34, 30, 26, 22, 18, 12, 12, 9, 7, 20, 20, 18, 16, 14];
-const CLS_COL = [0x454a51, 0x40454b, 0x3c4046, 0x383c41, 0x36393e, 0x313438, 0x303337, 0x2f3134, 0x2c2e31, 0x40454b, 0x40454b, 0x3c4046, 0x383c41, 0x36393e];
 // building class palette (index from bake): house hut residential apartments retail commercial industrial school hospital hotel worship public station parking other
 const BCOL = [0xd8cdb8, 0xb8a894, 0xcfc3ae, 0xc6b49c, 0xd2b8a0, 0xb8bfc6, 0xa8a49c, 0xd0c0a8, 0xc2c8cc, 0xcabb9e, 0xd8c8a8, 0xb0aab8, 0xc4b4a4, 0x9aa0a6, 0xc4bca8];
 
@@ -18,8 +18,7 @@ let loaded = new Map(), pending = new Set(), buildQ = [];
 let beacon = null, beaconGlow = null, beaconRing = null, labelSpr = null;
 let hiMesh = null, hiEdge = null;
 let target = null; // {lat, lon, x, z, name}
-let streamT = 0, t0 = performance.now();
-let liveFetching = false;
+let t0 = performance.now();
 
 // ---------- UI ----------
 let ov = null, inp = null, stat = null, btnFind = null, btnTp = null;
@@ -74,7 +73,7 @@ function injectUI() {
   btnFind.onclick = () => { clickSfx(); doFind(); };
   btnTp.onclick = () => { clickSfx(); doTeleport(); };
   ov.querySelector('#fhClr').onclick = () => { clickSfx(); clearTarget(); setStatus('Cleared.'); };
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') doFind(); });
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') doFind(); if (e.key === 'Escape') uiClose(); });
 
   // menu + dock entry points
   const mb = document.createElement('button');
@@ -152,7 +151,7 @@ function roadGeo(pts, w, y) {
     pos.push(pts[i].x - px, y, pts[i].z - pz);
   }
   for (let i = 0; i < pts.length - 1; i++) {
-    const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -172,6 +171,8 @@ function buildTileData(data, tag) {
     const col = new THREE.Color(BCOL[ci]);
     const jit = 0.9 + ((i * 40503) % 50) / 50 * 0.22;
     col.multiplyScalar(jit);
+    // keep the runway and apron clear: the sim's own airport stands there
+    if (pts.some(p => Math.abs(p.x) < 1800 && -p.y > -260 && -p.y < 1800)) continue;
     try { wallGeos.push(bldGeo(pts, h, col)); } catch (e) { /* malformed ring */ }
   }
   let gB = null;
@@ -179,11 +180,13 @@ function buildTileData(data, tag) {
     gB = mergeGeometries(wallGeos, false);
     wallGeos.forEach(g => g.dispose());
   }
+  const lines = [];
   for (const [ci, enc] of data.r) {
     const pts = decode(enc, ox, oz);
     const p2 = pts.map(p => ({ x: p.x, z: -p.y }));
-    roadGeos.push(roadGeo(p2, CLS_W[Math.min(ci, CLS_W.length - 1)], 0.16));
-    roadCols.push(new THREE.Color(CLS_COL[Math.min(ci, CLS_COL.length - 1)]));
+    lines.push({ cls: ci, pts: p2 });
+    roadGeos.push(roadGeo(p2, CLS_W[Math.min(ci, CLS_W.length - 1)], 0.3));
+    roadCols.push(new THREE.Color(ci < 5 || ci > 8 ? 0x77746e : 0x8a8781));
   }
   let gR = null;
   if (roadGeos.length) {
@@ -212,6 +215,7 @@ function buildTileData(data, tag) {
     grp.add(m);
   }
   grp.userData.counts = { b: nb, r: data.r.length };
+  grp.userData.roads = lines;
   return grp;
 }
 
@@ -224,18 +228,12 @@ function mountTile(strKey, grp) {
   const n = s + man.slat, e = w + man.slon;
   const a = G(s, w), b = G(n, e);
   const rect = { x0: Math.min(a.x, b.x), z0: Math.min(a.z, b.z), x1: Math.max(a.x, b.x), z1: Math.max(a.z, b.z), rich: info.nb >= 40 };
-  if (rect.rich) {
-    const W = window.FLYX && window.FLYX.world();
-    if (W && W.realCover) W.realCover([rect]);
-  }
+  rect.rich = rect.rich || grp.userData.counts.b >= 40;
+  worldApi().realCover(rect, grp.userData.roads);
 }
-// tile files ship gzip-compressed: binary .gz when available, or base64-wrapped .b64 text
+// tile files ship as base64-wrapped gzip text
 function fetchTileJSON(url) {
-  const viaGz = () => fetch(url + '.gz').then(rs => {
-    if (!rs.ok) throw new Error('tile ' + rs.status);
-    return new Response(rs.body.pipeThrough(new DecompressionStream('gzip'))).json();
-  });
-  const viaB64 = () => fetch(url + '.b64').then(rs => {
+  return fetch(url + '.b64').then(rs => {
     if (!rs.ok) throw new Error('tile ' + rs.status);
     return rs.text();
   }).then(txt => {
@@ -244,8 +242,40 @@ function fetchTileJSON(url) {
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
   });
-  if (window.DecompressionStream) return viaGz().catch(viaB64);
-  return viaB64();
+}
+
+// ---------- tiles with no baked file: download from OpenStreetMap in the player's browser ----------
+const missing = [];
+let missingBusy = false;
+async function fillMissing() {
+  if (missingBusy) return;
+  missingBusy = true;
+  let cache = null;
+  try { cache = await caches.open('lko-osm-v1'); } catch (e) { /* no Cache API */ }
+  let fails = 0;
+  while (missing.length && fails < 6) {
+    const info = missing.shift(), key = info.r + '_' + info.c;
+    const s = info.s, w = man.lon0 + info.c * man.slon;
+    const cacheKey = TILE_BASE + 'live_' + key + '.json';
+    let data = null;
+    try { const hit = cache && await cache.match(cacheKey); if (hit) data = await hit.json(); } catch (e) { /* refetch */ }
+    if (!data) {
+      toast(`Downloading central Lucknow map (${missing.length + 1} areas left)`);
+      data = await overpass(`(${s},${w},${s + man.slat},${w + man.slon})`, s, w, 90);
+      if (data && cache) { try { await cache.put(cacheKey, new Response(JSON.stringify(data))); } catch (e) { /* quota */ } }
+    }
+    if (data) buildQ.push({ key: { r: info.r, c: info.c }, data });
+    else { fails++; missing.push(info); await new Promise(res => setTimeout(res, 5000 * fails)); }
+  }
+  if (missing.length) toast('Could not download part of the Lucknow map - reload to retry');
+  missingBusy = false;
+}
+
+// load the whole city once, airport outwards
+async function loadCity() {
+  await loadManifest();
+  const d = t => Math.hypot(t.s + man.slat / 2 - CFG.ORIGIN.lat, man.lon0 + (t.c + 0.5) * man.slon - CFG.ORIGIN.lon);
+  for (const t of [...man.tiles].sort((a, b) => d(a) - d(b))) ensureTile(t.r, t.c);
 }
 function ensureTile(r, c) {
   const key = r + '_' + c;
@@ -256,13 +286,11 @@ function ensureTile(r, c) {
   fetchTileJSON(TILE_BASE + 't_' + key + '.json').then(data => {
     pending.delete(key);
     buildQ.push({ key: { r, c }, data });
-  }).catch(() => { pending.delete(key); });
-}
-function ensureAround(lat, lon, ring) {
-  const t = tileRC(lat, lon);
-  if (!t) return false;
-  for (let dr = -ring; dr <= ring; dr++) for (let dc = -ring; dc <= ring; dc++) ensureTile(t.r + dr, t.c + dc);
-  return true;
+  }).catch(() => {
+    pending.delete(key);
+    if (!missing.includes(info)) missing.push(info);
+    fillMissing();
+  });
 }
 function pumpBuildQueue() {
   if (!buildQ.length) return;
@@ -272,41 +300,40 @@ function pumpBuildQueue() {
   return grp;
 }
 
-// ---------- live Overpass fallback (browser-side, CORS-enabled) ----------
-async function liveFetch(lat, lon) {
-  const R = 600;
-  const q = `[out:json][timeout:25];(way["building"](around:${R},${lat},${lon});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)$"](around:${R},${lat},${lon}););out geom qt;`;
-  const eps = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter'];
+// ---------- live Overpass (browser-side, CORS-enabled) ----------
+const HWY = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service',
+  'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'];
+async function overpass(area, lat, lon, timeout) {
+  const q = `[out:json][timeout:${timeout}];(way["building"]${area};way["highway"~"^(${HWY.join('|')})$"]${area};);out geom qt;`;
+  const eps = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const { x: ox, z: oz } = G(lat, lon);
   for (const ep of eps) {
     try {
-      const r = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      const r = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout((timeout + 10) * 1000) });
       if (!r.ok) continue;
       const d = await r.json();
-      const els = d.elements || [];
+      // a timed-out or out-of-memory query returns partial data with a remark
+      if (d.remark && /error/i.test(d.remark)) continue;
       const data = { o: [lat, lon], b: [], h: [], c: [], r: [] };
-      const { x: ox, z: oz } = G(lat, lon);
-      const projp = p => ({ x: (p.lon - CFG.ORIGIN.lon) * CFG.MLON, z: -(p.lat - CFG.ORIGIN.lat) * CFG.MLAT });
-      for (const el of els) {
-        const geo = el.geometry; if (!geo || geo.length < 2) continue;
+      for (const el of d.elements || []) {
+        if (!el.geometry || el.geometry.length < 2) continue;
         const tags = el.tags || {};
-        const pts = geo.map(projp);
+        // encode like the bake: delta of quantized world x/z offsets from the (lat,lon) origin
+        let ax = 0, az = 0; const enc = [];
+        for (const p of el.geometry) {
+          const g = G(p.lat, p.lon), qx = Math.round((g.x - ox) / Q), qz = Math.round((g.z - oz) / Q);
+          enc.push(qx - ax, qz - az); ax = qx; az = qz;
+        }
         if (tags.building) {
-          if (pts.length < 4) continue;
-          let h = parseFloat(tags.height) || (parseFloat(tags['building:levels']) * 3.1 + 0.8) ||
+          if (el.geometry.length < 4) continue;
+          const h = parseFloat(tags.height) || (parseFloat(tags['building:levels']) * 3.1 + 0.8) ||
             ({ house: 3.4, apartments: 11.5, hut: 2.4, retail: 5.5, commercial: 8.5, office: 13, school: 6.5 }[tags.building] || 5.5);
-          h = clamp(h, 2.2, 58);
-          // encode like bake: delta of quantized local coords relative to (lat,lon) origin
-          let ax = 0, az = 0; const enc = [];
-          for (const p of pts) { const qx = Math.round((p.x - ox) / Q), qz = Math.round((p.z - oz) / Q); enc.push(qx - ax, qz - az); ax = qx; az = qz; }
-          data.b.push(enc); data.h.push(Math.round(h * 2) / 2); data.c.push(14);
-        } else if (tags.highway) {
-          if (pts.length < 2) continue;
-          let ax = 0, az = 0; const enc = [];
-          for (const p of pts) { const qx = Math.round((p.x - ox) / Q), qz = Math.round((p.z - oz) / Q); enc.push(qx - ax, qz - az); ax = qx; az = qz; }
-          data.r.push([7, enc]); // residential width
+          data.b.push(enc); data.h.push(Math.round(clamp(h, 2.2, 90) * 2) / 2); data.c.push(14);
+        } else if (HWY.includes(tags.highway)) {
+          data.r.push([HWY.indexOf(tags.highway), enc]);
         }
       }
-      return els.length ? data : null;
+      return data;
     } catch (e) { /* next endpoint */ }
   }
   return null;
@@ -402,26 +429,22 @@ async function doFind() {
     target = { lat, lon, name, ...G(lat, lon) };
     setBeacon(lat, lon);
     setStatus('Loading real buildings around ' + name + ' ...');
-    const inGrid = ensureAround(lat, lon, 1);
-    // wait for queued builds
+    const t = tileRC(lat, lon), key = t && t.r + '_' + t.c;
+    if (t) ensureTile(t.r, t.c);
     await new Promise(res => { const iv = setInterval(() => { if (!buildQ.length && !pending.size) { clearInterval(iv); res(); } }, 150); setTimeout(res, 9000); });
-    let nb = 0;
-    for (const grp of loaded.values()) nb += grp.userData.counts.b;
-    if (!inGrid || nb === 0) {
-      setStatus('Not in baked tiles - fetching live from OpenStreetMap...');
-      liveFetching = true;
-      const data = await liveFetch(lat, lon);
-      liveFetching = false;
-      if (data && data.b.length) {
+    let nb = loaded.has(key) ? loaded.get(key).userData.counts.b : 0;
+    if (!loaded.has(key)) {
+      setStatus('Fetching this spot live from OpenStreetMap...');
+      const R = 600, data = await overpass(`(around:${R},${lat},${lon})`, lat, lon, 25);
+      if (data && data.b.length + data.r.length) {
         const grp = buildTileData(data, 'live');
-        grp.userData.counts = { b: data.b.length, r: data.r.length };
         scene.add(grp); loaded.set('live_' + lat.toFixed(4) + lon.toFixed(4), grp);
         nb = data.b.length;
       }
     }
     highlightNearest();
     if (nb > 0) {
-      setStatus(`Built ${nb}+ real buildings & streets around ${name}. Beacon is up - TELEPORT OVER HOUSE to fly to it.`);
+      setStatus(`Loaded the OpenStreetMap buildings & streets around ${name}. Beacon is up - TELEPORT OVER HOUSE to fly to it.`);
       toast(`House marked: ${name} - look for the blue beacon`);
     } else {
       setStatus(`Beacon placed at the exact location of ${name}. Buildings not mapped here yet - the beacon pillar is 300 m tall, visible from far.`);
@@ -437,7 +460,7 @@ function doTeleport() {
   S.p.set(target.x + 220, 300, target.z + 220);
   S.hdg = bearingTo(S.p.x, S.p.z, target.x, target.z);
   S.v = 105; S.vs = 0; S.pitch = 0; S.roll = 0;
-  S.ctl.thr = 0.68; S.ctl.roll = 0; S.ctl.pitch = 0; S.onGround = false;
+  S.ctl.thr = 0.68; S.nav.ap = false; S.nav.appArmed = false; S.nav.locMode = false; S.ctl.roll = 0; S.ctl.pitch = 0; S.onGround = false;
   S.cam.dist = 160; S.cam.pitch = 0.45; S.view = 'chase';
   uiClose();
   toast(`Flying over ${target.name} - your house is under the beacon`);
@@ -450,28 +473,13 @@ function updateFinder(dt, pos) {
     if (beaconGlow) beaconGlow.scale.setScalar(1 + Math.sin(t * 2.4) * 0.25);
     if (beaconRing) { const s = 1 + Math.sin(t * 2.4) * 0.3; beaconRing.scale.set(s, s, 1); }
   }
-  streamT += dt;
-  if (streamT > 2 && S.mode === 'fly' && !S.crashed) {
-    streamT = 0;
-    const lat = 26.7606 - S.p.z / CFG.MLAT, lon = 80.8893 + S.p.x / CFG.MLON;
-    ensureAround(lat, lon, 0);
-    // preload neighbors when close to a tile edge
-    const t = tileRC(lat, lon);
-    if (t && man) {
-      const a = G(man.lat0 + t.r * man.slat, man.lon0 + t.c * man.slon);
-      if (Math.abs(S.p.x - a.x) < 900) ensureTile(t.r, t.c - 1);
-      if (Math.abs(S.p.z - a.z) < 900) ensureTile(t.r - 1, t.c);
-      if (Math.abs(S.p.x - (a.x + man.slon * CFG.MLON)) < 900) ensureTile(t.r, t.c + 1);
-      if (Math.abs(S.p.z - (a.z + man.slat * CFG.MLAT)) < 900) ensureTile(t.r + 1, t.c);
-    }
-  }
   pumpBuildQueue();
 }
 
 export function initFinder(sc) {
   scene = sc;
   injectUI();
-  loadManifest();
+  loadCity();
 }
 export function status() {
   return {
@@ -483,4 +491,4 @@ export function status() {
     statText: stat ? stat.textContent : '',
   };
 }
-export { updateFinder, doFind, doTeleport, uiOpen as openFinder, ensureAround };
+export { updateFinder, doFind, doTeleport, uiOpen as openFinder };
