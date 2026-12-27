@@ -1,4 +1,4 @@
-// FLYX Lucknow - flight model, autopilot, NAV/ILS, wind, stats
+// FlyDav Lucknow - flight model, autopilot, NAV/ILS, wind, stats
 import * as THREE from 'three';
 import { CFG, S, WAYPTS, clamp, lerp, wrap180, rad, deg, NM, FPM, FT, KTS, bearingTo, distTo, bus, fwd, geo } from './g.js';
 import { AC_BY_ID } from './aircraft.js';
@@ -14,6 +14,7 @@ export function initFlight(acId, mode) {
   S.crashed = false; S.crashT = 0;
   Object.assign(S.ctl, { pitch: 0, roll: 0, yaw: 0, thr: 0, rev: false, brake: 0, flaps: 0, spoiler: 0, gear: 1 });
   S.stats = { t0: S.t, dist: 0, maxAlt: 0, maxSpd: 0, landFpm: 0, tdCount: 0 };
+  S.heli = { vf: 0, side: 0 };
   S.prevAgl = 0;
   S.nav = { wpt: 1, ap: false, athr: false, appArmed: false, locDev: 0, gsDev: 0, established: false, dist: 0, brg: 0, tgtHdg: null, tgtAlt: null, tgtSpd: null, camYaw: 0 };
   const st = CFG.STANDS[CFG.PLAYER_STAND], az = CFG.APRON_Z - 60;
@@ -31,11 +32,11 @@ export function initFlight(acId, mode) {
   } else if (mode === 'cruise') {
     const at = geo(26.842, 80.985);
     S.p.set(at.x, 760, at.z); S.hdg = 270; S.onGround = false; S.pitch = 2;
-    S.v = spec.heli ? 50 : 130; S.ctl.gear = spec.heli ? 1 : 0; S.nav.wpt = 2;
+    S.v = spec.heli ? 45 : 130; S.ctl.gear = spec.heli ? 1 : 0; S.nav.wpt = 2; S.heli.vf = spec.heli ? 45 : 0;
     if (!spec.heli) S.nav.tgtSpd = 130;
     S.nav.tgtAlt = 760;
   } else if (mode === 'approach') {
-    if (spec.heli) { S.p.set(CFG.HELIPAD.x + 400, 180, CFG.HELIPAD.z + 400); S.hdg = 225; S.v = 45; S.onGround = false; S.nav.wpt = 1; }
+    if (spec.heli) { S.p.set(CFG.HELIPAD.x + 400, 180, CFG.HELIPAD.z + 400); S.hdg = 315; S.v = 25; S.heli.vf = 25; S.onGround = false; S.nav.wpt = 1; }
     else {
       S.p.set(CFG.RWY.x1 + 16200, 972, 60); S.hdg = 270; S.v = 74; S.pitch = 0; S.onGround = false;
       S.ctl.gear = 1; S.ctl.flaps = 3;
@@ -66,6 +67,10 @@ export function dirToNext() { if (S.nav.wpt < WAYPTS.length) { /* re-capture */ 
 export function updateFlight(dt) {
   if (!S.ac || S.paused || S.crashed) { if (S.crashed) S.crashT += dt; return; }
   const spec = S.spec, ctl = S.ctl;
+  // a firm push on the stick takes over from the autopilot
+  if (S.nav.ap && (Math.abs(S.kbd.pitch + S.touch.pitch) > 0.35 || Math.abs(S.kbd.roll + S.touch.roll) > 0.35)) {
+    S.nav.ap = false; S.nav.appArmed = false; S.nav.locMode = false; bus.emit('apOff');
+  }
   // merge inputs (AP has authority over pitch/roll when engaged)
   if (!S.nav.ap) {
     ctl.pitch = clamp(S.kbd.pitch + S.touch.pitch, -1, 1);
@@ -92,7 +97,7 @@ export function updateFlight(dt) {
   windT += dt;
   const windVec = new THREE.Vector3(Math.sin(rad(CFG.WIND.dir + 180)), 0, -Math.cos(rad(CFG.WIND.dir + 180))).multiplyScalar(CFG.WIND.spd);
 
-  if (spec.heli) { heliStep(dt, spec, ctl, thrust, windVec); }
+  if (spec.heli) { heliStep(dt, ctl, windVec); if (S.crashed) return; }
   else { planeStep(dt, spec, ctl, avgN1, thrust, windVec); }
 
   // touchdown handled inside planeStep; ground clamp below
@@ -180,6 +185,8 @@ function planeStep(dt, spec, ctl, avgN1, thrust, windVec) {
     const fpa = S.pitch - alphaTrim; // flight path angle
     let vsT = S.v * Math.sin(rad(fpa));
     if (S.v < spec.vS * 0.92) vsT -= (spec.vS * 0.92 - S.v) * 1.1;
+    // ground effect cushions the last few metres
+    if (S.p.y < 12 && vsT < 0) vsT *= 0.55 + 0.45 * S.p.y / 12;
     S.vs += (vsT - S.vs) * Math.min(1, dt * 2.0);
     S.p.y += S.vs * dt;
     if (S.p.y <= 0) {
@@ -191,6 +198,7 @@ function planeStep(dt, spec, ctl, avgN1, thrust, windVec) {
       }
       S.stats.landFpm = fpm; S.stats.tdCount++;
       bus.emit('atc', { who: 'TWR', text: fpm < 250 ? `Smooth landing ${CFG.CALLSIGN}, ${Math.round(fpm)} fpm. Well done!` : `Landing ${CFG.CALLSIGN}, ${Math.round(fpm)} fpm. Vacate right at B2` });
+      bus.emit('touchdown', { fpm, x: S.p.x, z: S.p.z, hdg: S.hdg, v: S.v, bank: S.roll, gear: !!ctl.gear });
       S.p.y = 0; S.vs = Math.max(S.vs, -0.2); S.onGround = true;
       S.nav.ap = false; S.nav.athr = false; S.nav.locMode = false; S.nav.appArmed = false;
       if (S.ctl.spoiler === 0) setSpoilers(true);
@@ -198,11 +206,21 @@ function planeStep(dt, spec, ctl, avgN1, thrust, windVec) {
     // pitch / roll dynamics
     const auth = clamp(S.v / spec.vR, 0.15, 1.15);
     S.pitch += ctl.pitch * 5 * auth * dt;
-    if (Math.abs(ctl.pitch) < 0.05) S.pitch += (alphaTrim + 0.8 - S.pitch) * 0.5 * dt;
+    // fly-by-wire: letting go holds the flight path, settles near level, and drops the nose before a stall
+    // (not below 25 m, so a hands-off flare still works)
+    if (!S.nav.ap && Math.abs(ctl.pitch) < 0.05 && S.p.y > 25) {
+      if (S.v < spec.vS * 1.1) S.pitch -= 2.6 * dt;
+      else if (Math.abs(fpa) < 1.2) S.pitch -= (S.pitch - alphaTrim) * 0.9 * dt;
+    }
     S.pitch = clamp(S.pitch, -15, 15);
     S.roll += ctl.roll * 42 * auth * dt;
     if (Math.abs(ctl.roll) < 0.05) S.roll -= Math.sign(S.roll) * Math.min(Math.abs(S.roll), 9 * dt);
     S.roll = clamp(S.roll, -66, 66);
+    // gusts in a storm
+    if (S.turb) {
+      S.roll += (Math.sin(S.t * 1.9) + Math.sin(S.t * 3.3 + 1)) * 2.4 * S.turb * dt;
+      S.pitch += Math.sin(S.t * 2.6 + 2) * 0.55 * S.turb * dt;
+    }
     // turn from bank
     const tr = G0 * Math.tan(rad(clamp(S.roll, -55, 55))) / Math.max(S.v, 35);
     S.hdg = (S.hdg + deg(tr) * dt + 360) % 360;
@@ -275,33 +293,37 @@ function apStep(dt, spec, ctl) {
   ctl.pitch = clamp(pitchErr * 0.22, -0.6, 0.6);
 }
 
-function heliStep(dt, spec, ctl, thrust, windVec) {
-  const m = spec.mass;
-  const eng = S.sys.eng;
-  // collective = throttle; tilt from cyclic
-  const tiltP = ctl.pitch * 22, tiltR = ctl.roll * 20;
-  S.pitch = lerp(S.pitch, tiltP * 0.35, Math.min(1, dt * 2.5));
-  S.roll = lerp(S.roll, tiltR * 0.4, Math.min(1, dt * 2.5));
-  const thrustUp = thrust * Math.cos(rad(S.pitch) + rad(S.roll) * 0.4);
+// forward stick flies forward, the throttle is the collective (hover at half)
+function heliStep(dt, ctl, windVec) {
+  const H = S.heli, running = S.sys.eng.running.some(Boolean);
+  const ease = k => Math.min(1, dt * k);
+  S.pitch = lerp(S.pitch, ctl.pitch * 9, ease(2.5));
+  S.roll = lerp(S.roll, ctl.roll * 16, ease(2.5));
   if (S.onGround) {
-    S.hdg = (S.hdg + ctl.yaw * 18 * dt + 360) % 360;
-    if (thrustUp > m * G0 * 1.02) { S.onGround = false; S.vs = 0.6; S.p.y = 0.08; }
-    const taxi = ctl.pitch * Math.min(18, S.v * 0.3 + 4);
-    S.v = clamp(S.v + (taxi - S.v) * dt, -10, 25);
-    if (S.v > 0.2) { const f = fwd(S.hdg); S.p.x += f.x * S.v * dt; S.p.z += f.z * S.v * dt; }
+    S.hdg = (S.hdg + (ctl.yaw + ctl.roll) * 18 * dt + 360) % 360;
+    H.vf += (-ctl.pitch * 8 - H.vf) * ease(1.2); H.side = 0; S.vs = 0;
+    if (running && ctl.thr > 0.56) { S.onGround = false; S.vs = 0.6; S.p.y = 0.08; }
   } else {
-    const accY = thrustUp / m - G0;
-    S.vs = clamp(S.vs + accY * dt, -14, 13);
+    if (Math.abs(ctl.pitch) > 0.05) H.vf += (-ctl.pitch * 66 - H.vf) * ease(0.45 * Math.abs(ctl.pitch));
+    else H.vf *= 1 - dt * 0.035;
+    // at a hover the stick slides sideways; at speed it banks into a turn
+    const fast = clamp(Math.abs(H.vf) / 28, 0, 1);
+    H.side += (ctl.roll * 20 * (1 - fast) - H.side) * ease(1.1);
+    S.vs += ((running ? (ctl.thr - 0.5) * 18 : -11) - S.vs) * ease(1.4);
+    S.hdg = (S.hdg + (ctl.yaw * 40 + ctl.roll * 17 * fast) * dt + 360) % 360;
     S.p.y = Math.max(0, S.p.y + S.vs * dt);
-    const fwdV = fwd(S.hdg);
-    const tiltF = ctl.pitch * spec.vMax * 0.55;
-    const tiltSd = ctl.roll * spec.vMax * 0.45;
-    S.v = Math.min(spec.vMax, Math.hypot(tiltF, tiltSd * 0.6));
-    S.p.x += (fwdV.x * tiltF - fwdV.z * tiltSd) * dt * 0.12 + windVec.x * dt * 0.1;
-    S.p.z += (fwdV.z * tiltF + fwdV.x * tiltSd) * dt * 0.12 + windVec.z * dt * 0.1;
-    S.hdg = (S.hdg + ctl.yaw * 40 * dt + 360) % 360;
-    if (S.p.y <= 0.02 && S.vs < 0) { S.p.y = 0; S.onGround = true; S.vs = 0; S.v *= 0.6; }
+    if (S.p.y <= 0.02 && S.vs < 0) {
+      const fpm = -S.vs * FPM;
+      if (fpm > 900) { crash('Hard landing'); S.p.y = 0.4; S.vs = 0; return; }
+      S.stats.landFpm = fpm; S.stats.tdCount++;
+      S.p.y = 0; S.onGround = true; S.vs = 0; H.vf *= 0.3; H.side = 0;
+      bus.emit('touchdown', { fpm, x: S.p.x, z: S.p.z, hdg: S.hdg, v: Math.abs(H.vf), bank: 0, gear: true });
+    }
   }
+  const f = fwd(S.hdg), wind = S.p.y > 20 ? 0.1 : 0;
+  S.p.x += (f.x * H.vf - f.z * H.side + windVec.x * wind) * dt;
+  S.p.z += (f.z * H.vf + f.x * H.side + windVec.z * wind) * dt;
+  S.v = Math.hypot(H.vf, H.side);
 }
 
 function updateNav(dt) {

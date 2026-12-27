@@ -1,8 +1,9 @@
-// FLYX Lucknow - FIND MY HOUSE: real OSM buildings + streets around any Lucknow address.
+// FlyDav Lucknow - find my house: real OSM buildings and streets around any Lucknow address.
 // Baked tiles (js/lko) stream in around the aircraft / target; live Overpass fills gaps.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CFG, S, geo, bus, clamp, distTo, bearingTo } from './g.js';
+import { CFG, geo, bus, clamp } from './g.js';
+import { icon } from './icons.js';
 import { click } from './audio.js';
 import { worldApi } from './world.js';
 
@@ -20,84 +21,44 @@ let hiMesh = null, hiEdge = null;
 let target = null; // {lat, lon, x, z, name}
 let t0 = performance.now();
 
-// ---------- UI ----------
-let ov = null, inp = null, stat = null, btnFind = null, btnTp = null;
-function uiOpen() { ov.style.display = 'flex'; inp.focus(); }
-function uiClose() { ov.style.display = 'none'; }
-function setStatus(s, bad) { stat.textContent = s; stat.style.color = bad ? '#ff9a7a' : '#bfe3ff'; }
+// ---------- the search panel ----------
+let ov = null, inp = null, stat = null, btnFind = null, btnTp = null, btnClear = null;
+function uiOpen() { ov.hidden = false; inp.focus(); }
+export function closeFinder() { if (ov) { ov.hidden = true; inp.blur(); } }
+export const finderOpen = () => !!ov && !ov.hidden;
+function setStatus(s, bad) { stat.textContent = s; stat.classList.toggle('bad', !!bad); }
 function toast(s) { bus.emit('toast', s); }
 
-function injectUI() {
-  const st = document.createElement('style');
-  st.textContent = `
-  .fhOv{position:fixed;inset:0;background:rgba(4,8,14,.55);display:none;align-items:center;justify-content:center;z-index:400;backdrop-filter:blur(3px)}
-  .fhBox{width:min(480px,92vw);background:linear-gradient(160deg,#0d1520,#0a1018);border:1px solid #2b3f55;border-radius:14px;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.6);font-family:'Segoe UI',system-ui,sans-serif;color:#dfeaf5}
-  .fhT{font-size:19px;font-weight:700;letter-spacing:.06em;color:#fff;margin-bottom:4px}
-  .fhS{font-size:12px;color:#8fa8bf;line-height:1.5;margin-bottom:14px}
-  .fhRow{display:flex;gap:8px}
-  .fhIn{flex:1;background:#0a1420;border:1px solid #2b3f55;border-radius:8px;color:#fff;padding:11px 13px;font-size:14px;outline:none}
-  .fhIn:focus{border-color:#4a90d9}
-  .fhBtn{background:#1c56b0;border:none;color:#fff;border-radius:8px;padding:11px 16px;font-weight:600;font-size:13px;cursor:pointer;letter-spacing:.04em}
-  .fhBtn:hover{background:#2565c8}.fhBtn:disabled{opacity:.45;cursor:default}
-  .fhBtn.ghost{background:#16222f;border:1px solid #2b3f55;color:#b9cadd}
-  .fhBtn.go{background:#1e8a4a}.fhBtn.go:hover{background:#25a558}
-  .fhStat{margin-top:13px;font-size:13px;min-height:34px;line-height:1.45;color:#bfe3ff}
-  .fhEx{margin-top:10px;font-size:11px;color:#5f7890;line-height:1.6}
-  .fhX{position:absolute;top:10px;right:14px;background:none;border:none;color:#7f97ad;font-size:22px;cursor:pointer}`;
-  document.head.appendChild(st);
+function buildPanel() {
   ov = document.createElement('div');
-  ov.className = 'fhOv';
+  ov.className = 'fhOv'; ov.hidden = true;
   ov.innerHTML = `
-  <div class="fhBox" style="position:relative">
-    <button class="fhX" title="close">&times;</button>
-    <div class="fhT">FIND MY HOUSE</div>
-    <div class="fhS">Type your address, colony or landmark anywhere in Lucknow &mdash; the sim loads the
-      <b>real buildings and streets</b> from OpenStreetMap at that exact spot and marks it with a beacon.</div>
+  <div class="fhBox" role="dialog" aria-label="Find my house">
+    <button class="iconBtn fhX" aria-label="Close">${icon('x')}</button>
+    <h2>Find my house</h2>
+    <p class="fhS">Type your street, colony or a landmark in Lucknow. The spot gets a beacon, with the real buildings around it.</p>
     <div class="fhRow">
-      <input class="fhIn" id="fhIn" placeholder="e.g. Vibhuti Khand, Gomti Nagar" spellcheck="false"/>
-      <button class="fhBtn" id="fhGo">FIND</button>
+      <input class="fhIn" id="fhIn" type="text" placeholder="Vibhuti Khand, Gomti Nagar" aria-label="Address or coordinates" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <button class="btn primary" id="fhGo">${icon('locate-fixed')} Find</button>
     </div>
-    <div class="fhRow" style="margin-top:9px">
-      <button class="fhBtn go" id="fhTp" style="flex:1">TELEPORT OVER HOUSE</button>
-      <button class="fhBtn ghost" id="fhClr">CLEAR</button>
+    <p class="fhStat" id="fhStat" aria-live="polite">You can also paste coordinates, like 26.8500, 81.0080.</p>
+    <div class="fhRow fhActs">
+      <button class="btn" id="fhTp" disabled>${icon('plane-takeoff')} Fly there</button>
+      <button class="btn" id="fhClr" disabled>Remove the beacon</button>
     </div>
-    <div class="fhStat" id="fhStat">Enter a place &mdash; or paste coordinates like <b>26.8500, 81.0080</b></div>
-    <div class="fhEx">Tip: street, colony + city works best ("Ratan Khand, Shail Khand, Lucknow"). Older parts of the city may have fewer mapped buildings &mdash; the beacon still marks the exact location.<br/>Buildings &amp; streets &copy; OpenStreetMap contributors (ODbL).</div>
+    <p class="fhEx">Older parts of the city may have few mapped buildings. Buildings and streets © OpenStreetMap contributors.</p>
   </div>`;
   document.body.appendChild(ov);
   inp = ov.querySelector('#fhIn');
   stat = ov.querySelector('#fhStat');
-  ov.querySelector('.fhX').onclick = () => { clickSfx(); uiClose(); };
-  ov.onclick = e => { if (e.target === ov) uiClose(); };
-  btnFind = ov.querySelector('#fhGo'); btnTp = ov.querySelector('#fhTp');
-  btnFind.onclick = () => { clickSfx(); doFind(); };
-  btnTp.onclick = () => { clickSfx(); doTeleport(); };
-  ov.querySelector('#fhClr').onclick = () => { clickSfx(); clearTarget(); setStatus('Cleared.'); };
-  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') doFind(); if (e.key === 'Escape') uiClose(); });
-
-  // menu + dock entry points
-  const mb = document.createElement('button');
-  mb.className = 'mini'; mb.textContent = 'FIND MY HOUSE';
-  mb.style.cssText = 'display:block;width:100%;margin-top:10px;background:#1c56b0;border:none;color:#fff;padding:12px;border-radius:9px;font-weight:700;font-size:14px;letter-spacing:.05em;cursor:pointer';
-  mb.onclick = () => { clickSfx(); uiOpen(); };
-  const menu = document.getElementById('menu');
-  if (menu) {
-    const host = menu.querySelector('#helpBtn');
-    if (host) host.parentElement.insertBefore(mb, host.parentElement.lastElementChild ? null : null);
-    if (host && host.parentElement) host.parentElement.insertBefore(mb, host.nextSibling);
-    else menu.appendChild(mb);
-    mb.style.width = 'calc(100% - 0px)';
-  }
-  const dock = document.getElementById('dock');
-  if (dock) {
-    const db = document.createElement('button');
-    db.className = 'dbtn'; db.textContent = 'HOUSE';
-    db.title = 'Find a house / address in Lucknow';
-    db.onclick = () => { clickSfx(); uiOpen(); };
-    dock.appendChild(db);
-  }
+  btnFind = ov.querySelector('#fhGo'); btnTp = ov.querySelector('#fhTp'); btnClear = ov.querySelector('#fhClr');
+  ov.querySelector('.fhX').onclick = () => { click(); closeFinder(); };
+  ov.addEventListener('click', e => { if (e.target === ov) closeFinder(); });
+  btnFind.onclick = () => { click(); doFind(); };
+  btnTp.onclick = () => { click(); doTeleport(); };
+  btnClear.onclick = () => { click(); clearTarget(); setStatus('Beacon removed.'); };
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') doFind(); if (e.key === 'Escape') closeFinder(); });
 }
-function clickSfx() { try { import('./audio.js').then(m => m.click && m.click()); } catch (e) {} }
 
 // ---------- manifest & tiles ----------
 function loadManifest() {
@@ -344,10 +305,10 @@ async function overpass(area, lat, lon, timeout) {
 function makeLabel(text) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
   const x = c.getContext('2d');
-  x.fillStyle = 'rgba(8,16,26,0.82)'; x.beginPath(); x.roundRect(6, 24, 500, 78, 18); x.fill();
-  x.strokeStyle = '#4a90d9'; x.lineWidth = 3; x.stroke();
-  x.fillStyle = '#fff'; x.font = 'bold 44px Segoe UI, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(text, 256, 64);
+  x.fillStyle = 'rgba(11,16,38,0.86)'; x.beginPath(); x.roundRect(6, 24, 500, 78, 8); x.fill();
+  x.strokeStyle = '#2fb7a8'; x.lineWidth = 3; x.stroke();
+  x.fillStyle = '#f4f1e8'; x.font = '700 50px "Barlow Condensed", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, 256, 66);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false }));
   sp.scale.set(88, 22, 1); sp.renderOrder = 999;
@@ -358,17 +319,17 @@ function setBeacon(lat, lon) {
   const { x, z } = G(lat, lon);
   const g = new THREE.Group(); g.position.set(x, 0, z);
   const pil = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 300, 10, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0x66aaff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    new THREE.MeshBasicMaterial({ color: 0x3fd8c6, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   pil.position.y = 150;
   const tip = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 10),
-    new THREE.MeshBasicMaterial({ color: 0xaad8ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: 0xb6fff2, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
   tip.position.y = 300;
   beaconGlow = tip;
   const ring = new THREE.Mesh(new THREE.RingGeometry(9, 13, 36),
-    new THREE.MeshBasicMaterial({ color: 0x66aaff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: 0x3fd8c6, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.5;
   beaconRing = ring;
-  const lab = makeLabel('YOUR HOUSE'); lab.position.set(0, 315, 0); lab.scale.set(52, 13, 1); labelSpr = lab;
+  const lab = makeLabel('Your house'); lab.position.set(0, 315, 0); lab.scale.set(52, 13, 1); labelSpr = lab;
   g.add(pil, tip, ring, lab);
   scene.add(g);
   beacon = g;
@@ -379,6 +340,8 @@ function clearBeacon() {
 }
 function clearTarget() {
   target = null; clearBeacon();
+  btnTp.disabled = btnClear.disabled = true;
+  bus.emit('houseFound', null);
 }
 function highlightNearest() {
   if (!target || !loaded.size) return;
@@ -412,30 +375,34 @@ async function doFind() {
   btnFind.disabled = true;
   try {
     await loadManifest();
-    let lat = null, lon = null, name = q;    const mC = q.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+    let lat = null, lon = null, name = q;
+    const mC = q.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
     if (mC) {
       lat = parseFloat(mC[1]); lon = parseFloat(mC[2]);
       name = lat.toFixed(4) + ', ' + lon.toFixed(4);
-      if (lat < 26.3 || lat > 27.4 || lon < 80.3 || lon > 81.4) { setStatus('Those coordinates are outside Lucknow (26.6-27.1 N, 80.7-81.1 E).', true); return; }
+      if (lat < 26.3 || lat > 27.4 || lon < 80.3 || lon > 81.4) { setStatus('Those coordinates are outside Lucknow. Latitude should be near 26.8 and longitude near 80.9.', true); return; }
     } else {
-      setStatus('Searching address...');
+      setStatus('Searching for that address...');
       const vb = '80.50,26.55,81.20,27.20';
       const u = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&viewbox=${vb}&bounded=1&format=jsonv2&limit=1`;
       const r = await fetch(u, { headers: { 'Accept-Language': 'en' } });
+      if (!r.ok) throw new Error('search ' + r.status);
       const d = await r.json();
-      if (!d.length) { setStatus('Address not found in Lucknow. Try adding ", Lucknow" or paste coordinates (e.g. 26.8500, 81.0080).', true); return; }
+      if (!d.length) { setStatus('No match in Lucknow. Try a shorter address, a nearby landmark, or coordinates.', true); return; }
       lat = parseFloat(d[0].lat); lon = parseFloat(d[0].lon);
       name = d[0].display_name.split(',').slice(0, 3).join(', ');
     }
     target = { lat, lon, name, ...G(lat, lon) };
     setBeacon(lat, lon);
-    setStatus('Loading real buildings around ' + name + ' ...');
+    btnClear.disabled = false;
+    bus.emit('houseFound', target);
+    setStatus('Loading the buildings around ' + name + '...');
     const t = tileRC(lat, lon), key = t && t.r + '_' + t.c;
     if (t) ensureTile(t.r, t.c);
-    await new Promise(res => { const iv = setInterval(() => { if (!buildQ.length && !pending.size) { clearInterval(iv); res(); } }, 150); setTimeout(res, 9000); });
+    await new Promise(res => { const iv = setInterval(() => { if (!buildQ.length && !pending.size) { clearInterval(iv); res(); } }, 150); setTimeout(() => { clearInterval(iv); res(); }, 9000); });
     let nb = loaded.has(key) ? loaded.get(key).userData.counts.b : 0;
     if (!loaded.has(key)) {
-      setStatus('Fetching this spot live from OpenStreetMap...');
+      setStatus('Getting this spot from OpenStreetMap...');
       const R = 600, data = await overpass(`(around:${R},${lat},${lon})`, lat, lon, 25);
       if (data && data.b.length + data.r.length) {
         const grp = buildTileData(data, 'live');
@@ -444,27 +411,18 @@ async function doFind() {
       }
     }
     highlightNearest();
-    if (nb > 0) {
-      setStatus(`Loaded the OpenStreetMap buildings & streets around ${name}. Beacon is up - TELEPORT OVER HOUSE to fly to it.`);
-      toast(`House marked: ${name} - look for the blue beacon`);
-    } else {
-      setStatus(`Beacon placed at the exact location of ${name}. Buildings not mapped here yet - the beacon pillar is 300 m tall, visible from far.`);
-    }
+    setStatus(nb > 0 ? `Found ${name}. Press Fly there to see it.` : `Found ${name}. Its buildings are not mapped yet, but the beacon marks the spot.`);
     btnTp.disabled = false;
   } catch (e) {
-    setStatus('Error: ' + e.message, true);
+    console.warn('find', e.message);
+    setStatus('The address search could not be reached. Check your connection, or paste coordinates instead.', true);
+    if (target) btnTp.disabled = false;
   } finally { btnFind.disabled = false; }
 }
 function doTeleport() {
-  if (!target) { setStatus('Find a house first.', true); return; }
-  if (S.mode !== 'fly' || S.crashed) { setStatus('Start a flight first, then teleport.', true); return; }
-  S.p.set(target.x + 220, 300, target.z + 220);
-  S.hdg = bearingTo(S.p.x, S.p.z, target.x, target.z);
-  S.v = 105; S.vs = 0; S.pitch = 0; S.roll = 0;
-  S.ctl.thr = 0.68; S.nav.ap = false; S.nav.appArmed = false; S.nav.locMode = false; S.ctl.roll = 0; S.ctl.pitch = 0; S.onGround = false;
-  S.cam.dist = 160; S.cam.pitch = 0.45; S.view = 'chase';
-  uiClose();
-  toast(`Flying over ${target.name} - your house is under the beacon`);
+  if (!target) { setStatus('Find your house first.', true); return; }
+  closeFinder();
+  bus.emit('gotoHouse', target);
 }
 
 // ---------- per-frame ----------
@@ -479,7 +437,7 @@ function updateFinder(dt, pos) {
 
 export function initFinder(sc) {
   scene = sc;
-  injectUI();
+  buildPanel();
   loadCity();
 }
 export function status() {

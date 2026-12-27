@@ -1,4 +1,4 @@
-// FLYX Lucknow - world builder: sky, terrain, real city layout, VILK airport, ground life
+// FlyDav Lucknow - world builder: sky, terrain, real city layout, VILK airport, ground life
 import * as THREE from 'three';
 import { createSky } from './sky.js';
 import { CFG, DATA, S, lerp, clamp, rad, geo, bus } from './g.js';
@@ -1046,11 +1046,11 @@ export function buildWorld(scene, quality) {
   // ---------- STATIC PARKED AIRCRAFT (nose-in facing the terminal) ----------
   const parked = [];
   try {
-    const s1 = buildAircraft('a320', { staticP: true }); s1.group.position.set(CFG.STANDS[0], 0, CFG.APRON_Z - 60); s1.group.rotation.y = Math.PI; grp.add(s1.group); parked.push(s1);
-    const s2 = buildAircraft('a380', { staticP: true }); s2.group.position.set(CFG.STANDS[5], 0, CFG.APRON_Z - 70); s2.group.rotation.y = Math.PI; grp.add(s2.group); parked.push(s2);
-    const s3 = buildAircraft('a320', { staticP: true }); s3.group.position.set(CFG.STANDS[6], 0, CFG.APRON_Z - 60); s3.group.rotation.y = Math.PI; grp.add(s3.group); parked.push(s3);
-    const s4 = buildAircraft('g650', { staticP: true }); s4.group.position.set(CFG.STANDS[4], 0, CFG.APRON_Z - 55); s4.group.rotation.y = Math.PI; grp.add(s4.group); parked.push(s4);
-    const s5 = buildAircraft('dhruv', { staticP: true }); s5.group.position.set(CFG.HELIPAD.x, 0, CFG.HELIPAD.z); s5.group.rotation.y = rad(120); grp.add(s5.group); parked.push(s5);
+    const s1 = buildAircraft('a320', { staticP: true, livery: 'chikan' }); s1.group.position.set(CFG.STANDS[0], 0, CFG.APRON_Z - 60); s1.group.rotation.y = Math.PI; grp.add(s1.group); parked.push(s1);
+    const s2 = buildAircraft('a380', { staticP: true, livery: 'nawab' }); s2.group.position.set(CFG.STANDS[5], 0, CFG.APRON_Z - 70); s2.group.rotation.y = Math.PI; grp.add(s2.group); parked.push(s2);
+    const s3 = buildAircraft('a320', { staticP: true, livery: 'sunset' }); s3.group.position.set(CFG.STANDS[6], 0, CFG.APRON_Z - 60); s3.group.rotation.y = Math.PI; grp.add(s3.group); parked.push(s3);
+    const s4 = buildAircraft('g650', { staticP: true, livery: 'neon' }); s4.group.position.set(CFG.STANDS[4], 0, CFG.APRON_Z - 55); s4.group.rotation.y = Math.PI; grp.add(s4.group); parked.push(s4);
+    const s5 = buildAircraft('dhruv', { staticP: true, livery: 'chikan' }); s5.group.position.set(CFG.HELIPAD.x, 0, CFG.HELIPAD.z); s5.group.rotation.y = rad(120); grp.add(s5.group); parked.push(s5);
   } catch (e) { console.warn('static aircraft fail', e); }
 
   // ---------- GROUND LIFE: vehicles, crew, chocks ----------
@@ -1142,6 +1142,13 @@ export function buildWorld(scene, quality) {
     cars.setColorAt(i, col);
   }
   grp.add(cars);
+  const lampGeo = new THREE.BufferGeometry();
+  const lampPos = new Float32Array(nCars * 6), lampCol = new Float32Array(nCars * 6);
+  for (let i = 0; i < nCars; i++) lampCol.set([1, 0.93, 0.75, 1, 0.12, 0.05], i * 6);
+  lampGeo.setAttribute('position', new THREE.BufferAttribute(lampPos, 3));
+  lampGeo.setAttribute('color', new THREE.BufferAttribute(lampCol, 3));
+  const lamps = new THREE.Points(lampGeo, new THREE.PointsMaterial({ size: 2.6, vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, fog: true }));
+  lamps.frustumCulled = false; lamps.visible = false; grp.add(lamps);
 
   // ---------- EXPORT API ----------
   // hide procedural filler instances inside tiles where real OSM buildings loaded
@@ -1150,6 +1157,7 @@ export function buildWorld(scene, quality) {
   let routeLen = 0;
   const pick = () => { let d = Math.random() * routeLen; for (const rt of realRoutes) if ((d -= rt.tot) <= 0) return rt; return realRoutes[0]; };
   function realCover(rect, lines) {
+    bus.emit('realRoads', lines);
     const inside = (x, z) => x >= rect.x0 && x <= rect.x1 && z >= rect.z0 && z <= rect.z1;
     for (const p of standIns) if (inside(p.x, p.z)) grp.remove(p.mesh);
     // 30 m grid of cells that a real road passes through
@@ -1180,9 +1188,20 @@ export function buildWorld(scene, quality) {
     }
     if (added) for (const cd of carData) { cd.rt = pick(); cd.t = Math.random(); }
   }
+  // monuments are floodlit at night, and traffic puts its lamps on
+  const warm = new THREE.Color(1.0, 0.72, 0.42);
+  function setNight(n) {
+    lamps.visible = n > 0.45;
+    lm.traverse(o => {
+      const m = o.material; if (!m || !m.emissive) return;
+      if (!m.userData.base) m.userData.base = { e: m.emissive.clone(), i: m.emissiveIntensity };
+      if (n > 0.02) { m.emissive.copy(m.color).multiply(warm); m.emissiveIntensity = 0.42 * n; }
+      else { m.emissive.copy(m.userData.base.e); m.emissiveIntensity = m.userData.base.i; }
+    });
+  }
   W = {
     grp, sky, sun, sunTarget, sunDir, clouds, vehicles: veh, papis, papiL,
-    realCover,
+    realCover, setNight,
     update(dt, acPos) {
       if (med) {
         sun.position.set(acPos.x + sunDir.x * 1400, acPos.y + sunDir.y * 1400, acPos.z + sunDir.z * 1400);
@@ -1201,10 +1220,16 @@ export function buildWorld(scene, quality) {
         const dx = (b.x - a.x) / cd.rt.seg[si], dz = (b.z - a.z) / cd.rt.seg[si];
         const px = cd.off * -dz, pz = cd.off * dx;
         m4.makeRotationY(Math.atan2(dx * cd.dir, dz * cd.dir * -1) + (cd.dir > 0 ? Math.PI : 0));
-        m4.setPosition(a.x + dx * d + px * cd.dir, 0.2, a.z + dz * d + pz * cd.dir);
+        const cx = a.x + dx * d + px * cd.dir, cz = a.z + dz * d + pz * cd.dir;
+        m4.setPosition(cx, 0.2, cz);
         cars.setMatrixAt(i, m4);
+        if (lamps.visible) {
+          const fx = dx * cd.dir * 2.3, fz = dz * cd.dir * 2.3;
+          lampPos.set([cx + fx, 1.1, cz + fz, cx - fx, 1.1, cz - fz], i * 6);
+        }
       }
       cars.instanceMatrix.needsUpdate = true;
+      if (lamps.visible) lampGeo.attributes.position.needsUpdate = true;
       cone.rotation.x = Math.sin(tt * 2.2) * 0.14 - 0.25;
       radar.rotation.y += dt * 0.7;
       beacon.material.emissiveIntensity = Math.sin(tt * 3.2) > 0 ? 1.3 : 0.1;

@@ -1,9 +1,11 @@
-// FLYX Lucknow - live layers: satellite ground, building footprints, real time of day and weather.
+// FlyDav Lucknow - live layers: satellite ground, building footprints, real time of day and weather.
 // Each layer is optional: if its server cannot be reached the procedural world stays.
 import * as THREE from 'three';
 import { PMTiles, VectorTile, Pbf } from './vendor/tiles.js';
-import { CFG, S, geo, bus, clamp, lerp, rad } from './g.js';
+import { CFG, geo, bus, clamp, lerp, rad } from './g.js';
 import { worldApi } from './world.js';
+import { opt, onOpt } from './settings.js';
+import { nightMats } from './liveries.js';
 
 // Esri asks public apps to use an API key: see README before publishing widely.
 const IMAGERY = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
@@ -78,7 +80,7 @@ function updateImagery(cam) {
 // imagery already shows the real river, roads and rooftops: remove the invented ones
 function hideStandIns() {
   scene.traverse(o => { if (o.userData.standIn) o.visible = false; });
-  bus.emit('toast', 'Satellite imagery: Esri, Maxar, Earthstar Geographics');
+  bus.emit('attribution', 'imagery');
 }
 
 // ---------- building footprints ----------
@@ -177,7 +179,7 @@ function pumpBuildings() {
     if (job.out.wall.p.length) {
       const m = makeMesh(job.out);
       tiles.get(job.key).mesh = m; scene.add(m);
-      if (!buildingsOn) { buildingsOn = true; bus.emit('toast', 'Buildings: Google, Microsoft, OpenStreetMap via VIDA'); }
+      if (!buildingsOn) { buildingsOn = true; bus.emit('attribution', 'buildings'); }
     }
     job = null;
   }
@@ -200,7 +202,7 @@ function updateBuildings(p) {
   if (buildingsOn) scene.traverse(o => { if (o.userData.bld) o.visible = false; });
 }
 
-// ---------- real time of day ----------
+// ---------- sky: time of day and weather ----------
 function sunAt(date) {
   const lat = rad(CFG.ORIGIN.lat);
   const day = (date - Date.UTC(date.getUTCFullYear(), 0, 0)) / 864e5;
@@ -212,56 +214,143 @@ function sunAt(date) {
   const north = Math.cos(lat) * Math.sin(decl) - Math.sin(lat) * Math.cos(decl) * Math.cos(ha);
   return xyz.set(east, up, -north).normalize();
 }
-let cloudCover = 40, visibility = 8000;
-// 'photo': a fixed late-afternoon sky. 'live': Lucknow's clock and weather.
-let skyMode = 'photo';
-try { skyMode = localStorage.getItem('flyx-sky') || 'photo'; } catch (e) { /* storage blocked */ }
-export const getSkyMode = () => skyMode;
-export function setSkyMode(m) {
-  skyMode = m; skyTick = 99;
-  try { localStorage.setItem('flyx-sky', m); } catch (e) { /* storage blocked */ }
+// sun direction for each named time (x east, z south)
+const SUNS = { dawn: [0.93, 0.055, 0.36], noon: [0.12, 0.80, 0.58], golden: [-0.94, 0.30, -0.16], dusk: [-0.95, 0.028, -0.12], night: [-0.55, -0.45, 0.2] };
+export const TIMES = [
+  { id: 'dawn', name: 'Dawn', icon: 'sunrise' }, { id: 'noon', name: 'Noon', icon: 'sun' }, { id: 'golden', name: 'Golden hour', icon: 'cloud-sun' },
+  { id: 'dusk', name: 'Dusk', icon: 'sunset' }, { id: 'night', name: 'Night', icon: 'moon' }, { id: 'live', name: 'Live', icon: 'radio' },
+];
+export const WEATHERS = [
+  { id: 'clear', name: 'Clear', icon: 'sun' }, { id: 'scattered', name: 'Scattered', icon: 'cloud-sun' }, { id: 'overcast', name: 'Overcast', icon: 'cloud' },
+  { id: 'monsoon', name: 'Monsoon', icon: 'cloud-rain' }, { id: 'fog', name: 'Winter fog', icon: 'cloud-fog' }, { id: 'live', name: 'Live', icon: 'radio' },
+];
+const WX = {
+  clear: { cover: 0.16, overcast: 0, fog: 0.000035, haze: 0, rain: 0, storm: 0, wind: [260, 3] },
+  scattered: { cover: 0.68, overcast: 0.25, fog: 0.00006, haze: 0, rain: 0, storm: 0, wind: [260, 4] },
+  overcast: { cover: 0.93, overcast: 0.75, fog: 0.00009, haze: 0.45, rain: 0, storm: 0, wind: [250, 5] },
+  monsoon: { cover: 1, overcast: 0.95, fog: 0.00017, haze: 0.75, rain: 1, storm: 1, wind: [205, 9] },
+  fog: { cover: 0.5, overcast: 0.65, fog: 0.00075, haze: 0.95, rain: 0, storm: 0, wind: [270, 1] },
+};
+let liveWx = { ...WX.scattered }, report = null;
+// sky colours by the sun's height, in linear light:
+// [height, zenith, middle, horizon, glow, sunlit cloud, shaded cloud]
+const KEYS = [
+  [-0.20, [0.0015, 0.003, 0.010], [0.004, 0.007, 0.022], [0.016, 0.019, 0.036], [0, 0, 0], [0.022, 0.026, 0.045], [0.007, 0.009, 0.018]],
+  [-0.06, [0.006, 0.012, 0.055], [0.045, 0.045, 0.14], [0.30, 0.13, 0.12], [0.55, 0.20, 0.10], [0.35, 0.16, 0.18], [0.040, 0.040, 0.085]],
+  [0.05, [0.020, 0.045, 0.17], [0.14, 0.15, 0.34], [0.80, 0.42, 0.24], [1.0, 0.50, 0.22], [1.0, 0.56, 0.36], [0.17, 0.15, 0.28]],
+  [0.30, [0.030, 0.090, 0.27], [0.13, 0.28, 0.58], [0.66, 0.62, 0.56], [1.0, 0.82, 0.58], [1.0, 0.94, 0.86], [0.25, 0.32, 0.46]],
+  [0.75, [0.040, 0.140, 0.46], [0.20, 0.40, 0.74], [0.62, 0.71, 0.82], [0.85, 0.84, 0.78], [1.0, 0.98, 0.96], [0.40, 0.47, 0.60]],
+];
+const palette = Array.from({ length: 6 }, () => new THREE.Color());
+function colours(y) {
+  let i = 1; while (i < KEYS.length - 1 && y > KEYS[i][0]) i++;
+  const a = KEYS[i - 1], b = KEYS[i], t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1);
+  palette.forEach((c, k) => c.setRGB(lerp(a[k + 1][0], b[k + 1][0], t), lerp(a[k + 1][1], b[k + 1][1], t), lerp(a[k + 1][2], b[k + 1][2], t)));
+  return palette;
 }
+const lum = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+const greyer = (c, amount, gain = 1) => { const l = lum(c); c.setRGB(lerp(c.r, l, amount) * gain, lerp(c.g, l, amount) * gain, lerp(c.b, l, amount) * gain); };
+const sunWhite = new THREE.Color(0xfff4e6), sunGold = new THREE.Color(0xffe0ba), sunLow = new THREE.Color(0xff9a5c), moonBlue = new THREE.Color(0x93a9e8);
+const moonDir = new THREE.Vector3(0.35, 0.55, -0.76).normalize();
+const hemiDay = new THREE.Color(0xbcd4ee), hemiNight = new THREE.Color(0x45547e);
+export const envState = { day: 1, night: 0, rain: 0, storm: 0, fog: 0.00006, sunY: 0.3, hemi: null, hemiBase: 0.5, sky: null };
+let skySig = '', hemiLight = null;
+
 function updateSky() {
   const W = worldApi(); if (!W) return;
-  const photo = skyMode === 'photo';
-  // photo: sun a little north of west, 17 degrees up, just off the left of the opening view
-  const s = photo ? xyz.set(-0.94, 0.30, -0.16).normalize() : sunAt(window.FLYX_TIME ? new Date(window.FLYX_TIME) : new Date());
-  const day = photo ? 1 : clamp((s.y + 0.08) / 0.3, 0, 1);
-  const cover = photo ? 0.68 : cloudCover / 100, overcast = photo ? 0.25 : cover;
-  const horizon = new THREE.Color(0.012, 0.016, 0.03).lerp(photo ? new THREE.Color(0.66, 0.62, 0.56) : new THREE.Color(0.66, 0.68, 0.69), day);
-  W.sunDir.copy(s);
-  W.grp.traverse(o => {
-    const u = o.material?.uniforms;
-    if (u?.sunPosition && u.uCover) { u.sunPosition.value.copy(s); u.uCover.value = cover; u.uDay.value = day; u.uHorizon.value.copy(horizon); }
-    if (o.isHemisphereLight) o.intensity = lerp(0.45, 0.6, day);
-    if (o.isDirectionalLight) o.intensity = 3.0 * day * (1 - overcast * 0.45);
-  });
-  const lit = photo ? 0.68 : 1 - overcast * 0.2; // the low sun leaves the land darker than the sky
-  tint.setRGB(lerp(0.22, lit, day), lerp(0.27, lit, day), lerp(0.42, lit, day)); // moonlit blue at night
-  for (const m of facade()) m.envMapIntensity = lerp(0.03, 0.3, day);
+  const time = chosenTime(), weather = chosenWeather();
+  const s = time === 'live' ? sunAt(window.FLYX_TIME ? new Date(window.FLYX_TIME) : new Date()) : xyz.set(...(SUNS[time] || SUNS.golden)).normalize();
+  const wx = weather === 'live' ? liveWx : WX[weather] || WX.scattered;
+  const o = wx.overcast, day = clamp((s.y + 0.08) / 0.3, 0, 1);
+  const [zenith, mid, horizon, warm, lit, dim] = colours(s.y);
+  // cloud cover greys and dims the whole dome
+  const hl = lum(horizon);
+  for (const c of [zenith, mid]) c.lerp(new THREE.Color(hl * 0.55, hl * 0.57, hl * 0.62), o * 0.85);
+  greyer(horizon, o * 0.75, 1 - o * 0.2);
+  warm.multiplyScalar(1 - o);
+  greyer(lit, o * 0.75, 1 - o * 0.45); greyer(dim, o * 0.6, 1 - o * 0.25);
+
+  if (!envState.sky) envState.sky = W.sky;
+  const u = W.sky.material.uniforms;
+  u.sunPosition.value.copy(s); u.uHorizon.value.copy(horizon); u.uZenith.value.copy(zenith); u.uMid.value.copy(mid);
+  u.uWarm.value.copy(warm); u.uLit.value.copy(lit); u.uDim.value.copy(dim);
+  u.uCover.value = wx.cover; u.uHaze.value = wx.haze;
+  u.uStars.value = clamp((-s.y - 0.02) / 0.12, 0, 1) * (1 - o);
+
+  if (!hemiLight) W.grp.traverse(n => { if (n.isHemisphereLight) hemiLight = n; });
+  if (hemiLight) {
+    hemiLight.color.copy(hemiNight).lerp(hemiDay, day);
+    hemiLight.intensity = lerp(0.5, 0.6, day) + o * 0.2 * day;
+    envState.hemi = hemiLight; envState.hemiBase = hemiLight.intensity;
+  }
+  if (s.y > 0) {
+    W.sunDir.copy(s);
+    W.sun.color.copy(sunLow).lerp(sunGold, clamp(s.y / 0.25, 0, 1)).lerp(sunWhite, clamp((s.y - 0.35) / 0.35, 0, 1));
+    W.sun.intensity = 3.0 * day * (1 - o * 0.6);
+  } else {
+    W.sunDir.copy(moonDir); W.sun.color.copy(moonBlue);
+    W.sun.intensity = 0.45 * (1 - day) * (1 - o * 0.6);
+  }
+
+  // satellite photos are unlit, so tint them to match the light
+  const bright = lerp(0.64, 0.9, clamp((s.y - 0.2) / 0.55, 0, 1)) * (1 - o * 0.2);
+  const dayTint = new THREE.Color(0.66, 0.50, 0.46).lerp(new THREE.Color(bright, bright, bright), clamp(s.y / 0.25, 0, 1));
+  tint.setRGB(0.075, 0.095, 0.17).lerp(dayTint, day);
+  for (const m of facade()) m.envMapIntensity = lerp(0.05, 0.3, day);
+  facade()[0].emissiveIntensity = (1 - day) * 0.95;
+  for (const m of nightMats) m.emissiveIntensity = m.userData.glow * (1 - day);
+  W.setNight(1 - day);
+
   scene.fog.color.copy(horizon);
-  scene.fog.density = photo ? 0.00006 : clamp(0.45 / visibility, 0.00003, 0.0006);
-  facade()[0].emissiveIntensity = (1 - day) * 0.9;
+  envState.day = day; envState.night = 1 - day; envState.rain = wx.rain; envState.storm = wx.storm; envState.fog = wx.fog; envState.sunY = s.y;
+  scene.fog.density = wx.fog;
+  const sig = [time, weather, Math.round(s.y * 12), Math.round(wx.cover * 4)].join();
+  if (sig !== skySig) { skySig = sig; bus.emit('skyChanged', envState); }
 }
 
+// a mission can borrow the sky without changing what the player picked
+let override = null;
+export function setEnvOverride(o) { override = o; applyWind(); skyTick = 99; }
+const chosenTime = () => override?.time || opt.time;
+const chosenWeather = () => override?.weather || opt.weather;
+
+// wind and the airport information broadcast follow the chosen weather
+function applyWind() {
+  const name = chosenWeather(), wx = name === 'live' ? liveWx : WX[name];
+  if (!wx) return;
+  CFG.WIND.dir = wx.wind[0]; CFG.WIND.spd = wx.wind[1];
+  const knots = Math.round(wx.wind[1] * 1.944), dir = String(Math.round(wx.wind[0])).padStart(3, '0');
+  if (name === 'live' && report) CFG.ATIS = `Lucknow information, live. Wind ${dir} at ${knots} knots, temperature ${report.temp}, QNH ${CFG.QNH}.`;
+  else {
+    const sky = { clear: 'sky clear', scattered: 'scattered cloud', overcast: 'overcast', monsoon: 'heavy rain and thunderstorms', fog: 'dense fog, low visibility' }[name] || 'scattered cloud';
+    CFG.ATIS = `Lucknow information Bravo. Wind ${dir} at ${knots} knots, ${sky}, QNH 1013, runway 27 in use.`;
+  }
+}
+onOpt(key => { if (key === 'time' || key === 'weather') { applyWind(); skyTick = 99; } });
+
 // ---------- live weather (Open-Meteo, no key) ----------
+const SKY_WORDS = c => c >= 95 ? 'Thunderstorm' : c >= 80 ? 'Rain showers' : c >= 71 ? 'Snow' : c >= 51 ? 'Rain' : c >= 45 ? 'Fog' : c === 3 ? 'Overcast' : c >= 1 ? 'Partly cloudy' : 'Clear';
 async function updateWeather() {
   try {
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${CFG.ORIGIN.lat}&longitude=${CFG.ORIGIN.lon}&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,pressure_msl,visibility&wind_speed_unit=ms`;
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${CFG.ORIGIN.lat}&longitude=${CFG.ORIGIN.lon}&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,pressure_msl,visibility,weather_code&wind_speed_unit=ms`;
     const r = await fetch(u); if (!r.ok) throw new Error(r.status);
     const c = (await r.json()).current;
-    cloudCover = c.cloud_cover; visibility = c.visibility || visibility;
-    CFG.QNH = Math.round(c.pressure_msl);
-    CFG.WIND.dir = c.wind_direction_10m; CFG.WIND.spd = c.wind_speed_10m;
-    CFG.ATIS = `D-ATIS LKO live - Wind ${String(Math.round(c.wind_direction_10m)).padStart(3, '0')}/${Math.round(c.wind_speed_10m * 1.944)}kt, Temp ${Math.round(c.temperature_2m)}C, QNH ${Math.round(c.pressure_msl)}, Visibility ${Math.round(visibility / 100) / 10}km`;
-    bus.emit('toast', CFG.ATIS);
+    const code = c.weather_code || 0, rain = code >= 51 && code !== 71 ? 1 : 0, vis = c.visibility || 8000, cover = (c.cloud_cover ?? 40) / 100;
+    const fog = clamp(0.45 / vis, 0.00003, 0.0008);
+    liveWx = { cover, overcast: clamp(cover * 0.8 + rain * 0.2, 0, 1), fog, haze: fog > 0.0003 ? 0.9 : rain ? 0.6 : cover * 0.3, rain, storm: code >= 95 ? 1 : 0, wind: [c.wind_direction_10m ?? 260, c.wind_speed_10m ?? 3] };
+    if (c.pressure_msl) CFG.QNH = Math.round(c.pressure_msl);
+    report = { temp: Math.round(c.temperature_2m), sky: SKY_WORDS(code), wind: Math.round((c.wind_speed_10m || 0) * 1.944), vis: Math.round(vis / 100) / 10 };
+    applyWind(); skyTick = 99;
+    bus.emit('liveReport', report);
   } catch (e) { console.warn('weather', e.message); }
 }
+export const liveReport = () => report;
 
 // ---------- entry ----------
 let tick = 0, skyTick = 99;
 export function initLive(sc, low) {
   scene = sc; lowq = low;
+  applyWind();
   texLoader = new THREE.TextureLoader().setCrossOrigin('anonymous');
   const source = new PMTiles(window.FLYX_BUILDINGS_URL || BUILDINGS);
   source.getHeader().then(h => { bz = Math.min(h.maxZoom, 14); pm = source; }).catch(e => console.warn('buildings unavailable', e.message));
@@ -271,6 +360,8 @@ export function updateLive(dt, camera, acPos) {
   const sky = worldApi()?.sky;
   if (sky) sky.material.uniforms.uTime.value += dt;
   skyTick += dt; if (skyTick > 5) { skyTick = 0; updateSky(); }
+  // fog lies low: climb and it thins out below you
+  if (envState.fog > 0.0003) scene.fog.density = envState.fog * clamp(1 - (camera.position.y - 250) / 800, 0.1, 1);
   pumpBuildings();
   tick += dt; if (tick < 0.25) return; tick = 0;
   updateImagery(camera.position);

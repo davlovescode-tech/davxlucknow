@@ -1,13 +1,12 @@
-// FLYX Lucknow - glass instruments in the screen corners, and floating landmark labels
+// FlyDav Lucknow - glass instruments in the screen corners, and floating landmark labels
 import * as THREE from 'three';
-import { S, DATA, WAYPTS, CFG, clamp, wrap180, deg, KTS, FT, FPM, bus } from './g.js';
-import { toggleAP } from './flight.js';
-import { click } from './audio.js';
+import { S, DATA, WAYPTS, CFG, clamp, wrap180, deg, KTS, FT, FPM } from './g.js';
+import { opt } from './settings.js';
 
-const PANEL = 'rgba(8,14,24,0.42)', LINE = 'rgba(235,242,250,0.85)', DIM = 'rgba(200,214,230,0.55)';
+const PANEL = 'rgba(11,16,38,0.46)', LINE = 'rgba(244,241,232,0.9)', DIM = 'rgba(206,208,226,0.55)';
 const CYAN = '#4fe0f0', MAGENTA = '#f06be0', GREEN = '#35d070', AMBER = '#f5c542', RED = '#ff5546';
 
-let root, hsi, left, right, labels, scale = 1, acc = 1, touch = false;
+let root, hsi, left, right, labels, scale = 1, acc = 1;
 const tags = [];
 const v3 = new THREE.Vector3();
 
@@ -18,8 +17,6 @@ function makeCanvas(id, w, h) {
 }
 
 export function initHud() {
-  touch = 'ontouchstart' in window || innerWidth <= 900;
-  document.body.classList.toggle('touch', touch);
   root = document.createElement('div'); root.id = 'glass'; document.body.appendChild(root);
   labels = document.createElement('div'); labels.id = 'poiWrap'; root.appendChild(labels);
   for (let i = 0; i < 4; i++) {
@@ -31,21 +28,6 @@ export function initHud() {
   right = makeCanvas('rightC', 190, 196);
   resize();
   addEventListener('resize', resize);
-  addTouchButtons();
-}
-
-// touch screens drop the bottom dock, so the few buttons it alone had join the touch row
-function addTouchButtons() {
-  const row = document.getElementById('tBtns');
-  if (!row) return;
-  const add = (id, label, fn) => {
-    const b = document.createElement('div'); b.id = id; b.className = 'tBtn'; b.textContent = label;
-    b.onclick = () => { fn(b); click(); };
-    row.appendChild(b);
-  };
-  add('tAP', 'AP', () => toggleAP());
-  add('tHouse', 'HOUSE', () => bus.emit('house'));
-  add('tMenu', 'MENU', () => document.getElementById('dPause').click());
 }
 
 function resize() {
@@ -62,7 +44,7 @@ function resize() {
 function box(c, x, y, w, h, fill = PANEL, r = 4) { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }
 function text(c, s, x, y, size = 10, colour = LINE, align = 'center') {
   c.fillStyle = colour; c.textAlign = align; c.textBaseline = 'middle';
-  c.font = `700 ${size}px "Roboto Condensed", "Arial Narrow", Arial, sans-serif`; c.fillText(s, x, y);
+  c.font = `700 ${size}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; c.fillText(s, x, y);
 }
 function line(c, x1, y1, x2, y2, colour = LINE, w = 1.2) { c.strokeStyle = colour; c.lineWidth = w; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
 function header(c, x, w, s) { box(c, x, 0, w, 14, 'rgba(8,14,24,0.7)', 3); text(c, s, x + w / 2, 7.5, 9.5); }
@@ -252,9 +234,9 @@ export function updateHud(dt, camera) {
   const on = S.mode === 'fly' && !!S.sys && !!S.ac;
   root.style.display = on ? 'block' : 'none';
   if (!on) return;
-  const outside = S.view !== 'cockpit';
+  const outside = S.view !== 'cockpit' && S.view !== 'cinematic' && opt.gauges;
   hsi.el.style.display = left.el.style.display = right.el.style.display = outside ? 'block' : 'none';
-  if (S.view === 'chase' || S.view === 'free') { labels.style.display = 'block'; updateLabels(camera); }
+  if (opt.labels && (S.view === 'chase' || S.view === 'free')) { labels.style.display = 'block'; updateLabels(camera); }
   else labels.style.display = 'none';
   acc += dt;
   if (acc < 1 / 15 || !outside) return;

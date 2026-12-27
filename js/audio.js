@@ -1,9 +1,10 @@
-// FLYX Lucknow - WebAudio engine/wind/warnings
+// FlyDav Lucknow - WebAudio engine, wind, rain, warnings and chimes
 let ctx = null, master = null;
 let engSrc = null, engFilter = null, engGain = null;
 let windSrc = null, windFilter = null, windGain = null;
 let heliLfo = null, heliLfoGain = null;
-let muted = false;
+let rainGain = null;
+let muted = false, level = 0.85;
 
 function noiseBuffer(c) {
   const len = c.sampleRate * 2;
@@ -18,7 +19,7 @@ export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.85; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = muted ? 0 : level; master.connect(ctx.destination);
     const nb = noiseBuffer(ctx);
     // engine rumble
     engSrc = ctx.createBufferSource(); engSrc.buffer = nb; engSrc.loop = true;
@@ -37,10 +38,22 @@ export function initAudio() {
     windGain = ctx.createGain(); windGain.gain.value = 0;
     windSrc.connect(windFilter); windFilter.connect(windGain); windGain.connect(master);
     windSrc.start();
+    // rain on the airframe: the same noise, hissing
+    const rainSrc = ctx.createBufferSource(), white = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = white.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.004 ? 1 : 0.35);
+    rainSrc.buffer = white; rainSrc.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2200;
+    rainGain = ctx.createGain(); rainGain.gain.value = 0;
+    rainSrc.connect(hp); hp.connect(rainGain); rainGain.connect(master);
+    rainSrc.start();
   } catch (e) { ctx = null; }
 }
 
-export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.85; }
+export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : level; }
+export function setVolume(v) { level = v; if (master && !muted) master.gain.value = v; }
+export function setRain(v) { if (rainGain) rainGain.gain.setTargetAtTime(v * 0.13, ctx.currentTime, 0.4); }
+export function suspendAudio(on) { if (ctx) { if (on) ctx.suspend(); else ctx.resume(); } }
 
 export function updateAudio(dt, n1, spd, heli, airborne) {
   if (!ctx) return;
@@ -73,3 +86,28 @@ export function chime() {
 export function click() { beep(2200, 0.03, 0.06); }
 export function stallWarn() { beep(520, 0.28, 0.3); }
 export function gearWarn() { beep(400, 0.4, 0.24); }
+
+function tone(freq, at, dur, vol, type = 'sine') {
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+// a ring passed, a rank earned, a landmark found
+export function ring(i = 0) { if (ctx && !muted) { const f = 660 * Math.pow(2, Math.min(i, 8) / 12); tone(f, 0, 0.35, 0.2); tone(f * 1.5, 0.07, 0.45, 0.14); } }
+export function fanfare() { if (ctx && !muted) [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.5, 0.16, 'triangle')); }
+export function discoverSound() { if (ctx && !muted) [587, 880, 1175].forEach((f, i) => tone(f, i * 0.085, 0.6, 0.12)); }
+export function thud(hard) { if (ctx && !muted) { tone(hard ? 70 : 96, 0, 0.28, hard ? 0.5 : 0.25, 'triangle'); tone(880, 0, 0.09, 0.03, 'sawtooth'); } }
+export function shutter() { if (ctx && !muted) { beep(1800, 0.025, 0.12); setTimeout(() => beep(900, 0.04, 0.12), 70); } }
+export function thunder(vol = 1) {
+  if (!ctx || muted) return;
+  const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
+  n.buffer = noiseBuffer(ctx); n.loop = true;
+  f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(70, t + 2.4);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.85, t + 0.08);
+  g.gain.exponentialRampToValueAtTime(vol * 0.25, t + 0.5); g.gain.exponentialRampToValueAtTime(vol * 0.5, t + 0.8);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+  n.connect(f); f.connect(g); g.connect(master);
+  n.start(t); n.stop(t + 3);
+}

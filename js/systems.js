@@ -22,7 +22,7 @@ export function initSystems(mode) {
     power: false, dc: 0,
   };
   if (mode === 'ready') { S.sys.bat.on = true; S.sys.pumps = [true, true]; S.ctl.thr = 0; }
-  if (flying) { S.sys.bat.on = true; S.sys.pumps = [true, true]; S.sys.apu.running = true; S.sys.apu.on = true; S.nav.athr = true; S.ctl.thr = mode === 'cruise' ? 0.62 : 0.4; }
+  if (flying) { S.sys.bat.on = true; S.sys.pumps = [true, true]; S.sys.apu.running = true; S.sys.apu.on = true; S.nav.athr = !spec.heli; S.ctl.thr = spec.heli ? 0.5 : mode === 'cruise' ? 0.62 : 0.4; }
   S.gnd = {
     phase: flying ? 'departure' : (mode === 'ready' ? 'taxi' : 'atstand'), pushPhase: null, pushT: 0, pushFrom: null,
     fuelTruck: 'depot', refuel: false, refuelP: 0,

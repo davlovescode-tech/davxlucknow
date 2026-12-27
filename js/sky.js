@@ -1,4 +1,4 @@
-// FLYX Lucknow - sky dome with a broken cloud deck, aerial-perspective haze and the lens pass
+// FlyDav Lucknow - sky dome with a broken cloud deck, aerial-perspective haze and the lens pass
 import * as THREE from 'three';
 
 // far land turns blue first, then pales into the horizon colour. Must run before any material compiles.
@@ -14,7 +14,10 @@ export function createSky(lowq) {
     uniforms: {
       sunPosition: { value: new THREE.Vector3(-0.9, 0.34, 0.25).normalize() },
       uHorizon: { value: new THREE.Color(0.70, 0.71, 0.70) },
-      uCover: { value: 0.55 }, uDay: { value: 1 }, uTime: { value: 0 },
+      uZenith: { value: new THREE.Color(0.030, 0.090, 0.27) }, uMid: { value: new THREE.Color(0.13, 0.28, 0.58) },
+      uWarm: { value: new THREE.Color(1.0, 0.82, 0.58) },
+      uLit: { value: new THREE.Color(1.0, 0.94, 0.86) }, uDim: { value: new THREE.Color(0.25, 0.32, 0.46) },
+      uCover: { value: 0.55 }, uTime: { value: 0 }, uStars: { value: 0 }, uHaze: { value: 0 }, uFlash: { value: 0 },
     },
     vertexShader: /* glsl */`
       varying vec3 vDir;
@@ -23,8 +26,8 @@ export function createSky(lowq) {
         gl_Position = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 );
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 sunPosition, uHorizon;
-      uniform float uCover, uDay, uTime;
+      uniform vec3 sunPosition, uHorizon, uZenith, uMid, uWarm, uLit, uDim;
+      uniform float uCover, uTime, uStars, uHaze, uFlash;
       varying vec3 vDir;
       float hash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
       float noise( vec2 p ) {
@@ -46,23 +49,30 @@ export function createSky(lowq) {
       void main() {
         vec3 d = normalize( vDir ), s = normalize( sunPosition );
         float up = max( d.y, 0.0 ), mu = max( dot( d, s ), 0.0 );
-        vec3 zenith = vec3( 0.030, 0.090, 0.27 ), mid = vec3( 0.13, 0.28, 0.58 );
-        vec3 col = mix( uHorizon, mid, smoothstep( 0.0, 0.11, up ) );
-        col = mix( col, zenith, smoothstep( 0.14, 0.75, up ) );
-        col = mix( vec3( 0.004, 0.007, 0.018 ), col, uDay );
-        vec3 warm = vec3( 1.0, 0.82, 0.58 );
+        vec3 col = mix( uHorizon, uMid, smoothstep( 0.0, 0.11, up ) );
+        col = mix( col, uZenith, smoothstep( 0.14, 0.75, up ) );
         // bright warm band along the horizon on the sun's side
         float side = max( dot( normalize( d.xz + 0.0001 ), normalize( s.xz + 0.0001 ) ), 0.0 );
-        col += warm * uDay * pow( side, 2.0 ) * ( 1.0 - smoothstep( 0.0, 0.12, up ) ) * 0.55 * vec3( 1.0, 0.82, 0.55 );
-        col += warm * uDay * ( pow( mu, 5.0 ) * 0.20 + pow( mu, 40.0 ) * 0.45 ) * smoothstep( -0.02, 0.06, d.y );
-        col += warm * uDay * smoothstep( 0.99955, 0.9998, mu ) * 14.0;
+        col += uWarm * pow( side, 2.0 ) * ( 1.0 - smoothstep( 0.0, 0.12, up ) ) * 0.55 * vec3( 1.0, 0.82, 0.55 );
+        col += uWarm * ( pow( mu, 5.0 ) * 0.20 + pow( mu, 40.0 ) * 0.45 ) * smoothstep( -0.02, 0.06, d.y );
+        col += uWarm * smoothstep( 0.99955, 0.9998, mu ) * 14.0 * step( -0.02, s.y );
+
+        if ( uStars > 0.001 && d.y > 0.02 ) {
+          vec3 q = d * 210.0, i = floor( q );
+          float h = fract( sin( dot( i, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+          float star = step( 0.992, h ) * smoothstep( 0.42, 0.08, length( fract( q ) - 0.5 ) );
+          col += vec3( 0.75, 0.82, 1.0 ) * star * uStars * smoothstep( 0.02, 0.3, d.y ) * ( 0.25 + 1.3 * fract( h * 91.7 ) );
+          // the moon
+          float m = dot( d, normalize( vec3( 0.35, 0.55, -0.76 ) ) );
+          col += vec3( 0.80, 0.83, 0.92 ) * uStars * ( smoothstep( 0.99985, 0.9999, m ) * 1.6 + pow( max( m, 0.0 ), 900.0 ) * 0.12 );
+        }
 
         if ( d.y > 0.002 ) {
           vec2 sunXZ = normalize( s.xz + 0.0001 );
           // high thin streaks
           vec2 hp = cameraPosition.xz + d.xz * ( 9500.0 - cameraPosition.y ) / ( d.y + 0.015 );
           float ci = smoothstep( 0.52, 0.86, fbm( vec2( hp.x / 16000.0 + hp.y / 42000.0, hp.y / 3800.0 ) ) ) * min( uCover * 1.4, 0.55 );
-          col = mix( col, mix( vec3( 0.012 ), vec3( 0.80, 0.82, 0.86 ), uDay ), ci * smoothstep( 0.02, 0.2, d.y ) );
+          col = mix( col, uLit * vec3( 0.80, 0.84, 0.92 ), ci * smoothstep( 0.02, 0.2, d.y ) );
           float height = 4600.0 - cameraPosition.y;
           if ( height > 0.0 ) {
             float t = height / ( d.y + 0.012 );
@@ -70,14 +80,16 @@ export function createSky(lowq) {
             float dens = deck( p );
             if ( dens > 0.001 ) {
               float shade = clamp( 0.62 + ( dens - deck( p + sunXZ * 330.0 ) ) * 1.3 - dens * 0.22, 0.0, 1.0 );
-              vec3 lit = vec3( 1.0, 0.94, 0.86 ) * ( 0.86 + pow( mu, 8.0 ) * 0.9 ), dim = vec3( 0.25, 0.32, 0.46 );
-              vec3 cc = mix( vec3( 0.006, 0.008, 0.016 ), mix( dim, lit, shade ), uDay );
+              vec3 cc = mix( uDim, uLit * ( 0.86 + pow( mu, 8.0 ) * 0.9 ), shade );
               float far = smoothstep( 9000.0, 55000.0, t );
               cc = mix( cc, col, far * 0.75 );
               col = mix( col, cc, dens * smoothstep( 0.002, 0.035, d.y ) * min( 1.0, height / 600.0 ) );
             }
           }
         }
+        // haze and rain swallow the lower sky
+        col = mix( col, uHorizon, uHaze * ( 1.0 - smoothstep( 0.02, 0.55, d.y ) ) );
+        col += vec3( 0.55, 0.62, 0.85 ) * uFlash * ( 0.35 + 0.65 * smoothstep( 0.0, 0.4, d.y ) );
         gl_FragColor = vec4( col, 1.0 );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

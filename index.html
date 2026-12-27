@@ -1,24 +1,46 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
-<title>FLYX Lucknow - Real Flight Experience</title>
-<meta name="theme-color" content="#0b0f14"/>
-<meta name="description" content="3D flight simulator over real Lucknow - start at CCS International Airport (VILK / LKO), full ground support, cockpit instruments, ILS approaches."/>
-<link rel="stylesheet" href="style.css"/>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>FlyDav Lucknow</title>
+<meta name="description" content="Fly over Lucknow in your browser: five aircraft, five missions, real streets and live weather. Made by Daviccino.">
+<meta name="author" content="Daviccino">
+<meta name="theme-color" content="#0b1026">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FlyDav Lucknow">
+<meta property="og:description" content="Fly over Lucknow in your browser. Made by Daviccino, @chocosdealer.">
+<meta property="og:image" content="https://flyxdav.vercel.app/icons/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/rozha-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
 </script>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="curtain"></div>
 <div id="boot">
-  <div class="bT">FLYX <span>LUCKNOW</span></div>
-  <div id="bootMsg">Loading real Lucknow - airport, Gomti river, Imambara...</div>
-  <div class="bBar"><div class="bFill"></div></div>
+  <div class="bootCard">
+    <svg class="paisley" viewBox="0 0 44 44" aria-hidden="true">
+      <path d="M21 41C10 41 3 33 4 24c1-9 9-13 17-12 6 1 10-3 8-9 9 4 13 13 12 22-2 10-10 16-20 16z"/>
+      <path class="run" d="M21 36c-7 0-12-5-11-11 1-6 6-9 12-8 7 1 13-2 13-7 2 4 2 9 1 14-2 7-8 12-15 12z"/>
+      <circle cx="21" cy="26" r="4"/>
+    </svg>
+    <p class="greet" lang="hi">मुस्कुराइए, आप लखनऊ में हैं</p>
+    <p class="greetEn">Muskuraiye, aap Lucknow mein hain. Smile, you are in Lucknow.</p>
+    <h1>FlyDav</h1>
+    <div class="bootBar"><i id="bootBar"></i></div>
+    <p id="bootMsg" aria-live="polite">Loading</p>
+  </div>
+  <p class="bootCredit">Made by <b>Daviccino</b> <a href="https://instagram.com/chocosdealer" target="_blank" rel="noopener">@chocosdealer</a></p>
 </div>
-<noscript><div style="color:#fff;padding:20px">JavaScript required.</div></noscript>
+<noscript><p class="noscript">FlyDav needs JavaScript to run.</p></noscript>
 <script type="module" src="main.js"></script>
 </body>
 </html>

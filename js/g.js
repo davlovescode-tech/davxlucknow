@@ -1,4 +1,4 @@
-// FLYX Lucknow - shared config, real-world geo data, global state
+// FlyDav Lucknow - shared config, real-world geo data, global state
 import * as THREE from 'three';
 
 export const KTS = 1.94384, FT = 3.28084, FPM = 196.85, NM = 1852;
@@ -25,7 +25,7 @@ export const CFG = {
   ILS27: { name: 'ILK', freq: '110.30', crs: 270 },
   ATIS: 'D-ATIS LKO info B - Wind 260/8kt, Temp 24C, QNH 1013, RWY 27 in use, ILS cat I available',
   WIND: { dir: 260, spd: 4 },
-  CALLSIGN: 'FlyX 2-1-3',
+  CALLSIGN: 'FlyDav 2-1-3',
   TX_X0: -16000, TX_X1: 20000, TZ0: -21500, TZ1: 8000,
 };
 export function geo(lat, lon) { return { x: (lon - CFG.ORIGIN.lon) * CFG.MLON, z: -(lat - CFG.ORIGIN.lat) * CFG.MLAT }; }
