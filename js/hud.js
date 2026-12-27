@@ -211,6 +211,9 @@ function updateLabels(camera) {
     .filter(o => o.d > 700 && o.d < 9000)
     .sort((a, b) => a.d - b.d);
   const used = [];
+  // keep names off the mission marker and the thumb controls
+  const blocks = ['#marker', ...(document.body.classList.contains('touch') ? ['#pads', '#rudder', '#stick', '#lever'] : [])]
+    .map(q => document.querySelector(q)?.getBoundingClientRect()).filter(r => r?.width);
   let i = 0;
   for (const { p, d } of near) {
     if (i >= tags.length) break;
@@ -219,6 +222,7 @@ function updateLabels(camera) {
     const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight;
     if (y < innerHeight * 0.2 || y > innerHeight * 0.68) continue;
     if (used.some(u => Math.abs(u.x - x) < 150 && Math.abs(u.y - y) < 40)) continue;
+    if (blocks.some(r => x + 62 > r.left && x - 62 < r.right && y > r.top && y - 44 < r.bottom)) continue;
     used.push({ x, y });
     const t = tags[i++];
     t.style.display = 'block';

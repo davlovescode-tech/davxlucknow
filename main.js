@@ -221,7 +221,7 @@ function showcaseCamera(dt) {
   const w = Math.max(area.x1 - area.x0, 200), h = Math.max(area.y1 - area.y0, 160);
   // stand back far enough for the whole aircraft to fit the space the menu leaves free
   const half = Math.max(spec.len, spec.span) / 2, f = H / 2 / Math.tan(rad(fov / 2));
-  const dist = Math.max(2 * half * f / (w * 0.94), half * f / (h * 0.8), half * 2.1);
+  const dist = Math.max(2 * half * f / (w * 0.8), half * f / (h * 0.75), half * 2.1);
   const az = S.hdg + 68 + Math.sin(showTime * 0.085) * 44, el = rad(7 + Math.sin(showTime * 0.06) * 3);
   const dir = fwd(az).multiplyScalar(Math.cos(el));
   camera.position.set(S.p.x + dir.x * dist, S.p.y + Math.sin(el) * dist + spec.camH * 0.15, S.p.z + dir.z * dist);

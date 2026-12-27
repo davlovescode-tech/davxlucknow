@@ -19,6 +19,7 @@ const lat2y = (lat, z) => (1 - Math.asinh(Math.tan(rad(lat))) / Math.PI) / 2 * 2
 const x2lon = (x, z) => x / 2 ** z * 360 - 180;
 const y2lat = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI;
 const toLatLon = p => [CFG.ORIGIN.lat - p.z / CFG.MLAT, CFG.ORIGIN.lon + p.x / CFG.MLON];
+export const slippy = { url: IMAGERY, lon2x, lat2y, x2lon, y2lat }; // shared with the chart
 
 // ---------- satellite ground (quadtree: sharp near the camera, coarse far away) ----------
 const ROOT = 11, MAXZ = 18;

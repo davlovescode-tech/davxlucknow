@@ -1,5 +1,6 @@
 // FlyDav Lucknow - the city chart: full-screen map with tap-to-jump, and the heading-up mini map
-import { CFG, S, DATA, WAYPTS, clamp, rad, bus } from './g.js';
+import { CFG, S, DATA, WAYPTS, clamp, rad, bus, geo } from './g.js';
+import { slippy } from './live.js';
 import { icon } from './icons.js';
 import { activeMission, objective } from './missions.js';
 import { click } from './audio.js';
@@ -27,17 +28,17 @@ bus.on('realRoads', list => {
 // ---------- shared drawing ----------
 const roadStyle = rank => rank <= 1 ? ['#e8b75a', 24] : rank <= 3 ? ['#b8935f', 17] : rank === 4 ? ['#7d7f9e', 12] : ['#4b527a', 8];
 function path(c, X, Z, pts) { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(X(p.x), Z(p.z)) : c.moveTo(X(p.x), Z(p.z))); }
-function drawRoads(c, X, Z, list, mpp) {
+function drawRoads(c, X, Z, list, mpp, thin = 1) {
   c.lineCap = 'round'; c.lineJoin = 'round';
   for (const r of list) {
     const [colour, width] = roadStyle(r.rank);
-    c.strokeStyle = colour; c.lineWidth = Math.max(0.7, width / mpp);
+    c.strokeStyle = colour; c.lineWidth = Math.max(0.7, width / mpp * thin);
     path(c, X, Z, r.pts); c.stroke();
   }
 }
 function drawLand(c, X, Z, mpp) {
   c.lineCap = 'round'; c.lineJoin = 'round';
-  c.fillStyle = INK.field;
+  c.fillStyle = 'rgba(52, 62, 122, 0.22)';
   for (const cl of DATA.clusters) { c.beginPath(); c.arc(X(cl.x), Z(cl.z), cl.r / mpp, 0, 7); c.fill(); }
   c.strokeStyle = INK.water; c.lineWidth = Math.max(2.5, 90 / mpp); path(c, X, Z, DATA.river); c.stroke();
   c.fillStyle = INK.water;
@@ -102,7 +103,7 @@ function build() {
   root = document.createElement('div'); root.id = 'mapWrap'; root.hidden = true;
   root.innerHTML = `
     <canvas class="mapBase"></canvas><canvas class="mapTop"></canvas>
-    <div class="mapHead"><div><b>Lucknow</b><span class="mapCredit">Streets © OpenStreetMap contributors</span></div>
+    <div class="mapHead"><div><b>Lucknow</b><span class="mapCredit">Imagery © Esri, Maxar, Earthstar Geographics. Streets © OpenStreetMap contributors</span></div>
       <button class="iconBtn" data-a="close" aria-label="Close map">${icon('x')}</button></div>
     <div class="mapFoot">
       <span class="mapHint">Tap the map to pick a spot.</span>
@@ -171,16 +172,42 @@ const fit = canvas => {
   const c = canvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   return c;
 };
+// satellite photos under the streets, filled in as they arrive
+const photos = new Map();
+function drawPhotos(c, X, Z, w, h) {
+  const zm = clamp(Math.round(Math.log2(139700 / mpp)), 10, 17); // metres per pixel at Lucknow's latitude
+  const tx = sx => Math.floor(slippy.lon2x(CFG.ORIGIN.lon + (cx + (sx - w / 2) * mpp) / CFG.MLON, zm));
+  const ty = sy => Math.floor(slippy.lat2y(CFG.ORIGIN.lat - (cz + (sy - h / 2) * mpp) / CFG.MLAT, zm));
+  let drawn = false;
+  for (let x = tx(0); x <= tx(w); x++) for (let y = ty(0); y <= ty(h); y++) {
+    const key = `${zm}/${x}/${y}`;
+    let img = photos.get(key);
+    if (!img) {
+      img = new Image(); img.onload = () => { dirty = true; }; img.src = slippy.url(zm, x, y);
+      photos.set(key, img);
+      if (photos.size > 400) photos.delete(photos.keys().next().value);
+    }
+    if (!img.complete || !img.naturalWidth) continue;
+    const a = geo(slippy.y2lat(y, zm), slippy.x2lon(x, zm)), b = geo(slippy.y2lat(y + 1, zm), slippy.x2lon(x + 1, zm));
+    c.drawImage(img, X(a.x), Z(a.z), (b.x - a.x) / mpp + 0.6, (b.z - a.z) / mpp + 0.6);
+    drawn = true;
+  }
+  if (drawn) { c.fillStyle = 'rgba(11, 16, 38, 0.28)'; c.fillRect(0, 0, w, h); } // calmed so names read
+  return drawn;
+}
 function drawBase() {
   const c = fit(base), w = innerWidth, h = innerHeight;
   const X = x => w / 2 + (x - cx) / mpp, Z = z => h / 2 + (z - cz) / mpp;
   c.fillStyle = INK.land; c.fillRect(0, 0, w, h);
   drawLand(c, X, Z, mpp);
+  const photo = drawPhotos(c, X, Z, w, h);
   const vx0 = cx - w / 2 * mpp, vx1 = cx + w / 2 * mpp, vz0 = cz - h / 2 * mpp, vz1 = cz + h / 2 * mpp;
   const limit = mpp > 14 ? 3 : mpp > 6 ? 4 : 20;
   const list = (roads.length ? roads : fallback().map(r => ({ rank: r.cls, pts: r.pts, x0: -1e9, z0: -1e9, x1: 1e9, z1: 1e9 })))
     .filter(r => r.rank <= limit && r.x1 > vx0 && r.x0 < vx1 && r.z1 > vz0 && r.z0 < vz1);
-  drawRoads(c, X, Z, list, mpp);
+  c.globalAlpha = photo ? 0.6 : 1;
+  drawRoads(c, X, Z, list, mpp, photo ? 0.7 : 1);
+  c.globalAlpha = 1;
   // names, skipping any that would collide
   const boxes = [];
   const label = (text, x, y, colour, font, dot) => {
