@@ -31,7 +31,7 @@ export const AC_SPECS = [
     mass: 128000, thrust: 312000, S: 478, cl0: 0.30, clS: 4.8, cd0: 0.019,
     vS: 54, vR: 66, vApp: 64, vMax: 220, fuel: 65000, flow: 1.4, pax: 2,
     eng: 4, heli: false, flaps: [0, 1], flapCL: [0, 0.14], flapD: [0, 0.008],
-    len: 21, span: 52.4, h: 5.2, camDist: 62, camH: 16, doors: [],
+    len: 21, span: 52.4, h: 5.2, camDist: 80, camH: 20, doors: [],
   },
   {
     id: 'dhruv', name: 'HAL Dhruv Mk-III', sub: 'Light helicopter', cat: 'HELICOPTER', stats: { speed: 0.26, agility: 0.94, size: 0.14 },
@@ -53,19 +53,6 @@ function canvasTex(w, h, draw) {
 }
 
 // ---------- helpers ----------
-// span signed: negative = left wing; shape x = lateral span, y = chord (TE at y=0, LE forward)
-function sweptWing(span, rootChord, tipChord, sweep, thick, mat) {
-  const s = Math.sign(span) || 1, sp = Math.abs(span);
-  const sh = new THREE.Shape();
-  sh.moveTo(0, 0); sh.lineTo(0, rootChord);
-  sh.lineTo(s * sp, rootChord - sweep);
-  sh.lineTo(s * sp, rootChord - sweep - tipChord);
-  sh.closePath();
-  const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: true, bevelThickness: thick * 0.3, bevelSize: thick * 0.22, bevelSegments: 1 });
-  g.rotateX(-Math.PI / 2);
-  g.translate(0, thick, 0);
-  return new THREE.Mesh(g, mat);
-}
 function wheel(r = 0.55, w = 0.42) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 12), new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.9 }));
   m.rotation.z = Math.PI / 2; return m;
@@ -214,22 +201,28 @@ function buildAirliner(spec, opts) {
     const st = [[-35.5, 0.05, -0.7], [-35.2, 0.9, -0.66], [-34.4, 1.75, -0.55], [-33.0, 2.55, -0.38], [-31.0, 3.1, -0.22], [-28.5, 3.5, -0.08],
       [-25, 3.7, 0], [-18, 3.75, 0], [14, 3.75, 0], [19, 3.5, 0.2], [24, 2.95, 0.75], [29, 2.05, 1.55], [33, 1.15, 2.3], [35.5, 0.3, 2.8]];
     const body = fuselageLoft(st, { y: 5.2, sy: 1.18, layout: 'a380' }, mats.body); g.add(body);
-    const wingL = sweptWing(-37.5, 14.5, 3.6, 10.5, 1.0, mats.wing);
-    wingL.position.set(-0.8, 2.6, -2.5); wingL.rotation.z = rad(-5.6); wingL.castShadow = true; g.add(wingL);
-    const wingR = sweptWing(37.5, 14.5, 3.6, 10.5, 1.0, mats.wing);
-    wingR.position.set(0.8, 2.6, -2.5); wingR.rotation.z = rad(5.6); wingR.castShadow = true; g.add(wingR);
-    // wingtip fences
-    for (const s of [-1, 1]) {
-      const wf = finLoft([[-1.3, 1.9, 0.9], [0, 0, 3.6], [1.9, 2.4, 1.0]], mats.tip); // arrow-shaped fence, above and below
-      wf.position.set(s * 38.15, 7.75, -6.4); g.add(wf);
+    for (const side of [-1, 1]) {
+      g.add(surface([
+        { x: 1.0, y: 3.6, z: -15.0, c: 17.0, t: 0.13 },
+        { x: 3.6, y: 3.85, z: -13.3, c: 15.6, t: 0.125 },
+        { x: 14.5, y: 4.95, z: -6.2, c: 10.4, t: 0.11 },
+        { x: 38.0, y: 7.3, z: 9.2, c: 4.0, t: 0.10 },
+      ], side, mats.wing));
+      g.add(surface([
+        { x: 0.5, y: 6.3, z: 19.5, c: 7.2, t: 0.10 },
+        { x: 11.2, y: 7.5, z: 25.8, c: 2.4, t: 0.09 },
+      ], side, mats.wing));
+      // flap track fairings under the trailing edge
+      for (const [x, y, z] of [[7, 3.75, 2.2], [11, 4.15, 2.9], [20, 5.0, 5.4], [27, 5.75, 7.9]]) {
+        const f = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), mats.wing);
+        f.scale.set(0.34, 0.45, 2.5); f.position.set(side * x, y, z); g.add(f);
+      }
+      const wf = finLoft([[-1.3, 1.9, 0.9], [0, 0, 3.8], [1.9, 2.4, 1.0]], mats.tip); // arrow-shaped fence, above and below
+      wf.position.set(side * 38.05, 7.3, 9.3); g.add(wf);
     }
     g.add(finLoft([[8.0, 19.6, 11.0], [9.4, 21.4, 9.2], [17.6, 27.4, 3.6]], mats.fin));
-    const htL = sweptWing(-11.0, 6.4, 2.4, 3.6, 0.4, mats.wing);
-    htL.position.set(-0.5, 6.0, 25.5); htL.rotation.z = rad(-6); g.add(htL);
-    const htR = sweptWing(11.0, 6.4, 2.4, 3.6, 0.4, mats.wing);
-    htR.position.set(0.5, 6.0, 25.5); htR.rotation.z = rad(6); g.add(htR);
     ac.fans = [];
-    for (const s of [-1, 1]) for (const [x, y, z, under] of [[14.5, 2.7, -13.0, 4.65], [27.5, 3.9, -9.4, 5.9]]) {
+    for (const s of [-1, 1]) for (const [x, y, z, under] of [[14.5, 2.7, -7.0, 4.6], [27.5, 3.9, 1.5, 5.95]]) {
       const e = engine(mats, fanTex); e.g.scale.setScalar(1.6);
       e.g.position.set(s * x, y, z);
       const top = y + 1.7, pyl = new THREE.Mesh(new THREE.BoxGeometry(0.35, under - top + 0.6, 4.0), mats.engine);
@@ -238,9 +231,9 @@ function buildAirliner(spec, opts) {
     }
     buildGear(ac, [
       { x: 0, y: 2.4, z: -26.5, sr: 0.3, wheels: [{ x: -0.5, z: 0, r: 0.62 }, { x: 0.5, z: 0, r: 0.62 }] },
-      { x: -5.6, y: 3.8, z: 3.8, sr: 0.36, wheels: [{ x: -0.85, z: -0.8, r: 0.7 }, { x: 0.85, z: -0.8, r: 0.7 }] },
-      { x: 5.6, y: 3.8, z: 3.8, sr: 0.36, wheels: [{ x: -0.85, z: -0.8, r: 0.7 }, { x: 0.85, z: -0.8, r: 0.7 }] },
-      { x: 0, y: 2.4, z: 9.5, sr: 0.34, wheels: [{ x: -1.1, z: -1.0, r: 0.7 }, { x: 1.1, z: -1.0, r: 0.7 }, { x: -1.1, z: 1.0, r: 0.7 }, { x: 1.1, z: 1.0, r: 0.7 }] },
+      { x: -5.6, y: 3.9, z: 1.0, sr: 0.36, wheels: [{ x: -0.85, z: -0.8, r: 0.7 }, { x: 0.85, z: -0.8, r: 0.7 }] },
+      { x: 5.6, y: 3.9, z: 1.0, sr: 0.36, wheels: [{ x: -0.85, z: -0.8, r: 0.7 }, { x: 0.85, z: -0.8, r: 0.7 }] },
+      { x: 0, y: 2.4, z: 7.5, sr: 0.34, wheels: [{ x: -1.1, z: -1.0, r: 0.7 }, { x: 1.1, z: -1.0, r: 0.7 }, { x: -1.1, z: 1.0, r: 0.7 }, { x: 1.1, z: 1.0, r: 0.7 }] },
     ]);
     buildCockpit(ac, spec, new THREE.Vector3(0, 6.9, -30.0), 2.4, true);
     buildSlides(ac, [
@@ -260,20 +253,24 @@ function buildJet(spec, opts) {
   const st = [[-15, 0.03, -0.25], [-14.6, 0.42, -0.23], [-13.8, 0.85, -0.2], [-12.6, 1.25, -0.13], [-11, 1.55, -0.06], [-9, 1.7, 0],
     [6, 1.7, 0], [8.5, 1.52, 0.1], [11, 1.15, 0.32], [13, 0.72, 0.55], [14.4, 0.38, 0.72], [15, 0.15, 0.8]];
   g.add(fuselageLoft(st, { y: 2.2, sy: 1.0, layout: 'g650' }, mats.body));
-  const wingL = sweptWing(-13.6, 5.6, 1.4, 3.8, 0.45, mats.wing);
-  wingL.position.set(-0.3, 1.15, -0.8); wingL.rotation.z = rad(-6); wingL.castShadow = true; g.add(wingL);
-  const wingR = sweptWing(13.6, 5.6, 1.4, 3.8, 0.45, mats.wing);
-  wingR.position.set(0.3, 1.15, -0.8); wingR.rotation.z = rad(6); wingR.castShadow = true; g.add(wingR);
-  for (const side of [-1, 1]) g.add(surface([
-    { x: 13.8, y: 3.2, z: -2.6, c: 1.3, t: 0.09, cant: 45 },
-    { x: 14.6, y: 4.55, z: -1.9, c: 0.6, t: 0.08, cant: 72 },
-  ], side, mats.tip));
+  for (const side of [-1, 1]) {
+    g.add(surface([
+      { x: 0.5, y: 1.55, z: -5.8, c: 5.6, t: 0.12 },
+      { x: 4.6, y: 1.98, z: -3.2, c: 3.6, t: 0.11 },
+      { x: 13.8, y: 2.95, z: 2.0, c: 1.3, t: 0.09 },
+    ], side, mats.wing));
+    g.add(surface([
+      { x: 13.8, y: 2.95, z: 2.0, c: 1.3, t: 0.09 },
+      { x: 14.2, y: 3.15, z: 2.25, c: 1.1, t: 0.08, cant: 45 },
+      { x: 14.65, y: 4.35, z: 2.95, c: 0.55, t: 0.08, cant: 78 },
+    ], side, mats.tip));
+    g.add(surface([
+      { x: 0.1, y: 7.75, z: 12.2, c: 2.4, t: 0.09 },
+      { x: 4.6, y: 7.7, z: 14.6, c: 0.9, t: 0.08 },
+    ], side, mats.wing));
+  }
   // T-tail
   g.add(finLoft([[3.0, 9.0, 4.8], [4.2, 10.2, 3.9], [7.7, 12.6, 1.9]], mats.fin));
-  const htL = sweptWing(-4.4, 2.2, 0.9, 1.8, 0.2, mats.wing);
-  htL.position.set(0.1, 7.6, 14.4); htL.rotation.z = rad(3); g.add(htL);
-  const htR = sweptWing(4.4, 2.2, 0.9, 1.8, 0.2, mats.wing);
-  htR.position.set(0.1, 7.6, 14.4); htR.rotation.z = rad(-3); g.add(htR);
   ac.fans = [];
   for (const s of [-1, 1]) {
     const e = engine(mats, fanTex); e.g.scale.setScalar(0.68);
@@ -284,8 +281,8 @@ function buildJet(spec, opts) {
   }
   buildGear(ac, [
     { x: 0, y: 1.0, z: -9.0, sr: 0.16, wheels: [{ x: -0.28, z: 0, r: 0.42 }, { x: 0.28, z: 0, r: 0.42 }] },
-    { x: -1.4, y: 1.0, z: 1.6, sr: 0.18, wheels: [{ x: -0.36, z: -0.4, r: 0.5 }, { x: 0.36, z: -0.4, r: 0.5 }] },
-    { x: 1.4, y: 1.0, z: 1.6, sr: 0.18, wheels: [{ x: -0.36, z: -0.4, r: 0.5 }, { x: 0.36, z: -0.4, r: 0.5 }] },
+    { x: -1.5, y: 1.5, z: -0.7, sr: 0.18, wheels: [{ x: -0.36, z: -0.4, r: 0.5 }, { x: 0.36, z: -0.4, r: 0.5 }] },
+    { x: 1.5, y: 1.5, z: -0.7, sr: 0.18, wheels: [{ x: -0.36, z: -0.4, r: 0.5 }, { x: 0.36, z: -0.4, r: 0.5 }] },
   ]);
   buildCockpit(ac, spec, new THREE.Vector3(0, 2.9, -12.2), 1.7, true);
   buildSlides(ac, [{ id: '1L', x: -1.7, y: 1.8, z: -6.0 }, { id: '1R', x: 1.7, y: 1.8, z: -6.0 }]);
@@ -298,45 +295,37 @@ function buildB2(spec, opts) {
   const liv = LIVERY[opts.livery] || LIVERY.nawab;
   const mat = new THREE.MeshPhysicalMaterial({ color: liv.base, roughness: 0.4, metalness: liv.id === 'neon' ? 0.55 : 0.25, clearcoat: 0.45, clearcoatRoughness: 0.35, envMapIntensity: 1.0 });
   const trim = new THREE.MeshStandardMaterial({ color: liv.ring, metalness: 0.7, roughness: 0.3 });
-  const sh = new THREE.Shape();
-  const W2 = 26.2, L2 = 10.5;
-  sh.moveTo(0, -L2);
-  sh.lineTo(W2 * 0.42, -L2 * 0.55); sh.lineTo(W2 * 0.5, L2 * 0.28);
-  sh.lineTo(W2 * 0.28, L2 * 0.55); sh.lineTo(W2 * 0.2, L2 * 0.8);
-  sh.lineTo(-W2 * 0.2, L2 * 0.8); sh.lineTo(-W2 * 0.28, L2 * 0.55);
-  sh.lineTo(-W2 * 0.5, L2 * 0.28); sh.lineTo(-W2 * 0.42, -L2 * 0.55);
-  sh.closePath();
-  const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.3, bevelEnabled: true, bevelThickness: 0.5, bevelSize: 0.5, bevelSegments: 2 }), mat);
-  wing.rotation.x = Math.PI / 2;
-  wing.position.y = 1.6; wing.castShadow = true; g.add(wing);
-  // trim along the leading edges and a tail-art crest on the spine
-  for (const side of [-1, 1]) for (const [a, b] of [[[0, -L2 - 0.55], [W2 * 0.42 + 0.4, -L2 * 0.55 - 0.35]], [[W2 * 0.42 + 0.4, -L2 * 0.55 - 0.35], [W2 * 0.5 + 0.5, L2 * 0.28]]]) {
-    const dx = (b[0] - a[0]) * side, dz = b[1] - a[1];
-    const t = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(dx, dz), 0.22, 0.22), trim);
-    t.position.set((a[0] + b[0]) / 2 * side, 1.15, (a[1] + b[1]) / 2); t.rotation.y = -Math.atan2(dz, dx); g.add(t);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x0c0e10, roughness: 0.9 });
+  // sections: span, leading edge, trailing edge, thickness; straight leading edges and a sawtooth tail
+  const plan = [[0, -10.5, 10.5, 0.15], [2.2, -9.05, 9.0, 0.15], [4.6, -7.46, 7.4, 0.14], [9.4, -4.3, 10.6, 0.09], [17.3, 0.92, 5.4, 0.13], [22.8, 4.55, 9.05, 0.11], [26.2, 6.8, 6.95, 0.1]];
+  for (const side of [-1, 1]) {
+    const half = surface(plan.map(([x, le, te, t]) => ({ x, y: 1.9, z: le, c: te - le, t })), side, mat);
+    g.add(half);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(31.4, 0.14, 0.2), trim);
+    edge.position.set(side * 13.1, 1.9, -1.85); edge.rotation.y = -Math.atan2(17.3, side * 26.2); g.add(edge);
+    // engine humps with their intakes and exhaust troughs
+    const hump = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14), mat);
+    hump.scale.set(1.7, 0.75, 3.8); hump.position.set(side * 4.1, 2.75, -1.2); g.add(hump);
+    const intake = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.3, 0.5), dark);
+    intake.position.set(side * 4.1, 3.12, -4.15); g.add(intake);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 2.0), dark);
+    slot.position.set(side * 4.1, 2.47, 4.1); slot.rotation.x = 0.09; g.add(slot);
   }
-  const crest = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.6), new THREE.MeshStandardMaterial({ map: tailPanelTex(liv.id), roughness: 0.4 }));
-  crest.rotation.x = -Math.PI / 2; crest.position.set(0, 2.42, 3.4); g.add(crest);
-  // center spine + cockpit bump
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 9), mat);
-  spine.position.set(0, 1.9, 1.5); g.add(spine);
-  const bump = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 10), mat);
-  bump.scale.set(1.1, 0.6, 1.8); bump.position.set(0, 2.5, -1.5); g.add(bump);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.82, 12, 8, 0, Math.PI * 2, 0, 1.2), new THREE.MeshPhysicalMaterial({ color: 0x0e1216, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.5 }));
-  glass.scale.set(1.0, 0.55, 1.7); glass.position.set(0, 2.72, -1.7); g.add(glass);
-  // exhaust slots
+  const hump = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat);
+  hump.scale.set(1.9, 1.0, 4.6); hump.position.set(0, 2.95, -4.2); g.add(hump);
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, 1.2), new THREE.MeshPhysicalMaterial({ color: 0x0e1216, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.5 }));
+  glass.scale.set(1.25, 0.55, 1.5); glass.position.set(0, 3.45, -5.7); g.add(glass);
+  const crest = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.4), new THREE.MeshStandardMaterial({ map: tailPanelTex(liv.id), roughness: 0.4 }));
+  crest.rotation.x = -Math.PI / 2 + 0.13; crest.position.set(0, 3.02, 4.0); g.add(crest);
   ac.fans = [];
-  for (const s of [-1, 1]) for (const z of [3.0, 5.2]) {
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 2.2), new THREE.MeshStandardMaterial({ color: 0x0c0e10, roughness: 0.9 }));
-    slot.position.set(s * 5.0, 2.1, z); g.add(slot);
-    ac.fans.push(slot);
-  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  ac.exterior = g.children.slice(); // the pilot sits low in this wing, so it is hidden from inside
   buildGear(ac, [
-    { x: 0, y: 0.9, z: -5.5, sr: 0.16, wheels: [{ x: -0.3, z: 0, r: 0.46 }, { x: 0.3, z: 0, r: 0.46 }] },
-    { x: -1.8, y: 0.9, z: 3.6, sr: 0.2, wheels: [{ x: -0.5, z: -0.6, r: 0.56 }, { x: 0.5, z: -0.6, r: 0.56 }, { x: -0.5, z: 0.6, r: 0.56 }, { x: 0.5, z: 0.6, r: 0.56 }] },
-    { x: 1.8, y: 0.9, z: 3.6, sr: 0.2, wheels: [{ x: -0.5, z: -0.6, r: 0.56 }, { x: 0.5, z: -0.6, r: 0.56 }, { x: -0.5, z: 0.6, r: 0.56 }, { x: 0.5, z: 0.6, r: 0.56 }] },
+    { x: 0, y: 1.2, z: -5.5, sr: 0.16, wheels: [{ x: -0.3, z: 0, r: 0.46 }, { x: 0.3, z: 0, r: 0.46 }] },
+    { x: -4.6, y: 1.3, z: 2.6, sr: 0.2, wheels: [{ x: -0.5, z: -0.6, r: 0.56 }, { x: 0.5, z: -0.6, r: 0.56 }, { x: -0.5, z: 0.6, r: 0.56 }, { x: 0.5, z: 0.6, r: 0.56 }] },
+    { x: 4.6, y: 1.3, z: 2.6, sr: 0.2, wheels: [{ x: -0.5, z: -0.6, r: 0.56 }, { x: 0.5, z: -0.6, r: 0.56 }, { x: -0.5, z: 0.6, r: 0.56 }, { x: 0.5, z: 0.6, r: 0.56 }] },
   ]);
-  buildCockpit(ac, spec, new THREE.Vector3(0, 3.0, -2.6), 1.8, true);
+  buildCockpit(ac, spec, new THREE.Vector3(0, 3.55, -5.0), 1.8, true);
   buildSlides(ac, []);
   return ac;
 }
@@ -450,9 +439,9 @@ function addNavLights(ac) {
   // [wingtip x, y, z], tail light, beacon, sprite size
   const [tip, tail, bcn, size] = {
     a320: [[17.7, FY + 0.6, 3.6], [0, FY + 1.05, 19.0], [0, FY + 2.25, -2], 1],
-    a380: [[38.3, 7.8, -4.6], [0, 8.0, 35.7], [0, 9.85, -4], 2],
-    g650: [[14.0, 3.25, -2.4], [0, 3.0, 15.2], [0, 4.05, -2], 1],
-    b2: [[13.5, 1.5, 2.9], [0, 1.6, 8.7], [0, 3.2, 1], 1.6],
+    a380: [[38.2, 7.35, 10.0], [0, 8.0, 35.7], [0, 9.85, -4], 2],
+    g650: [[14.2, 3.2, 2.2], [0, 3.0, 15.2], [0, 4.05, -2], 1],
+    b2: [[26.1, 1.95, 6.6], [0, 1.9, 10.6], [0, 4.1, -4], 1.6],
     dhruv: [[1.9, 1.6, 0.8], [0, 2.3, 8.1], [0, 3.9, 0.6], 1.6],
   }[sp2.id];
   const [x, y, z] = tip;

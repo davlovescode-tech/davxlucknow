@@ -47,7 +47,7 @@ function starts() {
 }
 function liveLine() {
   const r = liveReport();
-  return r ? `Lucknow right now: ${r.temp}°C, ${r.sky.toLowerCase()}, wind ${r.wind} knots.` : '';
+  return r ? `Outside now: ${r.temp}°C, ${r.sky.toLowerCase()}` : '';
 }
 const views = {
   fly: () => `
@@ -56,8 +56,7 @@ const views = {
       ${starts().map(([id, name, sub]) => `<label class="start"><input type="radio" name="start" value="${id}" ${opt.start === id ? 'checked' : ''}><span><b>${name}</b><small>${sub}</small></span></label>`).join('')}
     </fieldset>
     <h3>Time of day</h3>${chips('time', TIMES, opt.time)}
-    <h3>Weather</h3>${chips('weather', WEATHERS, opt.weather)}
-    <p class="liveNow">${liveLine()}</p>`,
+    <h3>Weather <small class="liveNow">${liveLine()}</small></h3>${chips('weather', WEATHERS, opt.weather)}`,
 
   missions: () => {
     const m = MISSIONS.find(x => x.id === mission) || MISSIONS[0], rec = pilot.missions[m.id];

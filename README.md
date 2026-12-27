@@ -1,67 +1,70 @@
-# FLY X DAV · Lucknow Flight Simulator
+# FlyDav Lucknow
 
-A high-quality 3D browser flight simulator over **Lucknow, India** — built with Three.js, no build tools, no assets: everything is procedural.
+A flight simulator over Lucknow that runs in the browser. Built with Three.js, with no build step.
 
-**Crafted by Daviccino · Instagram [@chocosdealer](https://instagram.com/chocosdealer)**
+**Made by Daviccino**, [@chocosdealer on Instagram](https://instagram.com/chocosdealer)
 
 ## Play
 
-Open the site (deployed on Vercel), pick an aircraft and press **START FLIGHT**.
+Open the site, pick a start and press **Start flight**. You can install it from your browser menu to play full screen like an app.
 
-- **Start state:** *In flight* (default) puts you over Gomti Nagar at 2,500 ft. Cold & dark, lined up and ILS approach are still there.
-- **Sky:** *Bright day* (default) is a fixed late-afternoon sky. *Live Lucknow* follows the city's real time and weather.
-- **On screen:** compass top-left; speed, engines, fuel and angle of attack bottom-left; flaps, gear, altitude and vertical speed bottom-right; nearby landmarks are labelled with their distance.
+## What is in the game
+
+- **Free flight:** start in the air over Gomti Nagar, on runway 27, cold and dark at the stand, or on final approach. Choose the time of day and the weather, or use Lucknow's live conditions.
+- **Missions:** five graded flights, from a heritage ring tour to a monsoon landing.
+- **Hangar:** five aircraft and four FlyDav liveries.
+- **Logbook:** flight hours, landings, best touchdown, pilot rank and achievements.
+- **My house:** type an address and fly there.
+- **Map:** satellite view of the city with streets and landmarks. Tap to jump to a spot.
+- **Photo mode:** orbit the aircraft, pick a look and save a picture.
+- **Also:** spoken radio calls, tilt steering on phones, graphics levels and instrument settings.
 
 ## Aircraft
 
-| Aircraft | Style | Top speed |
-| --- | --- | --- |
-| Airbus A380 | Indian livery (red/orange stripes) | ~900 km/h |
-| Airbus A320neo | FLYX blue-and-white house livery | ~800 km/h |
-| Private Jet | Nawab-style luxury | ~730 km/h |
-| B-2 Spirit | Stealth wing with IAF roundels | ~860 km/h |
-| Helicopter | Full collective + rotor physics | ~220 km/h |
+| Aircraft | Type |
+| --- | --- |
+| Airbus A320neo | Single-aisle airliner |
+| Airbus A380-800 | Double-deck superjumbo |
+| Gulfstream G650 | Long-range business jet |
+| Northrop B-2 Spirit | Flying-wing bomber |
+| HAL Dhruv Mk-III | Light helicopter |
 
-## The world
-
-- Bara Imambara (big dome + arched facade + minarets), Asafi Masjid
-- Rumi Darwaza gateway, Husainabad Clock Tower
-- Gomti river with bridges, Janeshwar Mishra Park
-- Hazratganj + Gomti Nagar skylines, old city
-- Ekana-style cricket stadium, TV tower
-- LKO airport (Chaudhary Charan Singh Intl) — try landing on the runway!
-
-The whole baked map loads at start. Six central tiles (`t_1_2`, `t_2_1`, `t_2_2`, `t_2_3`, `t_3_2`, `t_3_3`) are listed in `js/lko/man.json` but were never committed, so the player's browser downloads them from OpenStreetMap (Overpass) on first visit and caches them. To ship them with the site instead, add those files to `js/lko/`.
-
-## Live layers
-
-- **Satellite ground:** Esri World Imagery (© Esri, Maxar, Earthstar Geographics). Esri expects public apps to use an API key from a free ArcGIS developer account and to follow its terms; do that before promoting the site.
-- **Buildings:** Google, Microsoft and OpenStreetMap footprints combined by [VIDA](https://source.coop/vida/google-microsoft-osm-open-buildings) (ODbL). Outlines are real; heights and facades are estimated.
-- **Weather and time:** current Lucknow weather from [Open-Meteo](https://open-meteo.com) (CC BY 4.0; free tier is non-commercial), sun position from the clock.
-
-## Find My House
-
-Press the **HOUSE** button (or FIND MY HOUSE in the menu) and type any Lucknow address — a street, colony or landmark ("Ratan Khand, Lucknow"), or paste coordinates like `26.8500, 81.0080`. The sim geocodes the address, drops a glowing beacon on the exact spot, teleports you into a low pass over it, and streams in the **real OSM buildings and streets** of that neighbourhood (baked city tiles around the aircraft, live Overpass data filling the gaps). Procedural filler buildings hide themselves wherever real map data loads.
+Liveries: Nawab, Chikankari, Gomti sunset and Neon night. They are FlyDav's own designs and are not affiliated with any airline.
 
 ## Controls
 
-**Keyboard / PC:** W/S pitch · A/D yaw · Shift/Ctrl throttle · ↑/↓ also pitch · ←/→ roll · F flaps (Shift+F retract) · G gear · Space spoilers · B brake · R reverse thrust · Y autopilot · V or 1–5 camera · C cockpit · M map · P pause. Find My House is the HOUSE button
+**Keyboard**
 
-**Mobile / touch:** left joystick (pitch + roll) · right throttle slider · rudder buttons · FLAP, GEAR, BRK, SPL, CAM, MAP, SYS, AP, HOUSE and MENU along the top. Moving the throttle switches the autothrottle off.
+| Keys | Action |
+| --- | --- |
+| Arrow keys, or W and S | Pitch and roll |
+| A and D | Rudder |
+| Shift and Ctrl | Throttle up and down |
+| F, Shift+F | Flaps down and up |
+| G, Space, B | Gear, spoilers, brakes |
+| R, Y, T | Reverse thrust, autopilot, autothrottle |
+| V, C, 1 to 6 | Change view, cockpit, pick a view |
+| M, O, I, H, N | Map, photo mode, ground services, my house, sound |
+| P or Esc | Pause |
 
-## Landing
+**Phone:** the left stick steers, the right lever is the throttle, and the buttons handle rudder, flaps, gear, spoilers, autopilot, brakes and reverse. Turn the phone sideways for the most room.
 
-Touch down on the LKO runway (heading east–west, south-east of downtown): keep speed under ~340 km/h and sink gently. Land anywhere flat, or crash spectacularly.
+## The city
 
-## Tech
+- **Satellite ground:** Esri World Imagery.
+- **Buildings:** Google, Microsoft and OpenStreetMap footprints. Outlines are real; heights and facades are estimated.
+- **Streets:** OpenStreetMap. The baked map loads at start. Six central tiles (`t_1_2`, `t_2_1`, `t_2_2`, `t_2_3`, `t_3_2`, `t_3_3`) are listed in `js/lko/man.json` but were never committed, so the player's browser downloads them from OpenStreetMap (Overpass) on first visit and caches them. To ship them with the site instead, add those files to `js/lko/`.
+- **Landmarks:** Bara Imambara, Rumi Darwaza, the Clock Tower, the Gomti and its bridges, Janeshwar Mishra Park, Ekana stadium and the airport are modelled by hand.
 
-- Three.js r160 (ES module via CDN), 100% procedural geometry
-- Canvas-generated city texture, instanced buildings
-- Real-city tiles: OSM data baked per ~7×5.5 km tile, shipped gzip-compressed as base64 text (`js/lko/*.json.b64`) and decompressed in-browser via `DecompressionStream` — no build step, streams on demand
-- Arcade-realistic flight model: coordinated turns, stall sink, takeoff/landing
-- Works on laptop, phone and PC browsers
+## Before promoting the site
 
-## Data & credits
+- Esri expects public apps to use an API key from a free ArcGIS developer account and to follow its terms.
+- Open-Meteo's free weather service is for non-commercial use.
 
-- Buildings & streets in the Find-My-House tiles: © **OpenStreetMap contributors**, licensed under the **Open Database License (ODbL)** — [osm.org/copyright](https://osm.org/copyright)
-- Address search: Nominatim (OpenStreetMap); live gap-filling: Overpass API
+## Data and credits
+
+- Streets and address search: © OpenStreetMap contributors, [Open Database License](https://osm.org/copyright). Missing areas come from the Overpass API and address search from Nominatim.
+- Satellite imagery: © Esri, Maxar, Earthstar Geographics.
+- Buildings: combined by [VIDA](https://source.coop/vida/google-microsoft-osm-open-buildings) (ODbL).
+- Weather: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+- Fonts: Rozha One and Barlow, SIL Open Font License (`fonts/LICENSE.txt`).

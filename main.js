@@ -564,7 +564,9 @@ function frame() {
     if (photo.active) photoCamera(camera); else updateCamera(dt);
   }
   // only drawn from inside, or it pokes through the skin
-  if (S.ac?.cockpit) S.ac.cockpit.grp.visible = inFlight && !photo.active && S.view === 'cockpit';
+  const inside = inFlight && !photo.active && S.view === 'cockpit';
+  if (S.ac?.cockpit) S.ac.cockpit.grp.visible = inside;
+  S.ac?.exterior?.forEach(o => { o.visible = !inside; });
   if (wasPaused && !S.paused) neutral = null;
   wasPaused = S.paused;
   camera.updateMatrixWorld();
