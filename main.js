@@ -90,7 +90,7 @@ async function boot() {
   });
   initFx(scene, LOWQ); // before the map tiles load, so the street lamps hear about the roads
   initHud();
-  initLive(scene, LOWQ);
+  initLive(scene, LOWQ, renderer);
   initMissions(scene);
   initPhoto({ canvas: renderer.domElement, camera, render: () => render(0) });
   initFinder(scene);
@@ -572,7 +572,7 @@ function frame() {
   camera.updateMatrixWorld();
   worldApi().update(dt, S.p);
   updateFinder(dt, S.p);
-  updateLive(dt, camera, S.p);
+  updateLive(dt, camera, S.p, !inFlight || held);
   updateFx(dt, camera);
   if (envDirty) refreshEnvironment();
 
