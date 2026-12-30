@@ -5,7 +5,7 @@ const DEFAULTS = {
   sensitivity: 1, invert: false, tilt: false, fullscreen: true,
   gauges: true, labels: true, minimap: true,
   time: 'golden', weather: 'scattered',
-  aircraft: 'a320', start: 'cruise', liveries: {},
+  aircraft: 'a320', start: 'cruise', liveries: {}, pilotName: '',
 };
 function load() {
   let saved = {};

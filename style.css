@@ -147,6 +147,29 @@ input[type="range"] { accent-color: var(--zari); height: 28px; cursor: pointer; 
 .board .name { font-weight: 500; }
 .board .grade { justify-self: end; padding: 1px 7px; border-radius: 3px; background: var(--fill); color: var(--soft); font: 700 13px/1.5 var(--cond); }
 .board .grade.got { background: var(--zari); color: var(--ink-on-zari); }
+
+/* ---------- leaderboard ---------- */
+.callsign label { display: block; margin-bottom: 6px; font: 600 18px/1.2 var(--cond); }
+.callsign div { display: flex; gap: 8px; }
+.callsign input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid rgba(244, 241, 232, .24); border-radius: 4px; background: rgba(244, 241, 232, .07); font-size: 16px; user-select: text; -webkit-user-select: text; }
+.callsign input:focus { border-color: var(--zari); }
+.callsign .btn { padding: 0 16px; }
+.callsign .note { margin: 6px 0 12px; }
+.rHead, .ranks li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 8px; }
+.rHead { margin-top: 10px; padding-top: 6px; padding-bottom: 5px; border-bottom: 1px solid rgba(232, 183, 90, .4); color: var(--soft); font-size: 12.5px; }
+.rHead span:last-child { text-align: right; }
+.ranks ol { list-style: none; }
+.ranks li { min-height: 46px; border-bottom: 1px dashed rgba(244, 241, 232, .16); }
+.ranks li > b { font: 700 18px var(--cond); color: var(--soft); font-variant-numeric: tabular-nums; }
+.ranks li.top1 > b, .ranks li.top2 > b, .ranks li.top3 > b { color: var(--zari); }
+.ranks li.top1 > b { font-size: 24px; }
+.ranks li span { display: grid; min-width: 0; line-height: 1.25; }
+.ranks li span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranks li small { display: block; color: var(--soft); font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.ranks li em { justify-self: end; font: 600 17px/1.2 var(--cond); font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.ranks li.you { background: rgba(232, 183, 90, .15); box-shadow: inset 3px 0 0 var(--zari); }
+.ranks li.gap { min-height: 16px; background: var(--stitch) center / 100% 2px no-repeat; border: 0; opacity: .5; }
+.ranks > .btn { margin-top: 10px; }
 .brief h3 { margin-top: 16px; }
 .brief p { line-height: 1.55; }
 .brief .meta { color: var(--soft); font-size: 13.5px; margin-top: 8px; }
@@ -575,6 +598,11 @@ body.photo #fly, body.photo #glass { display: none !important; }
   body.touch #credit { left: 50%; }
   body.touch #stick { bottom: calc(18px + var(--safe-b)); }
   #ops { top: auto; height: 60vh; left: 8px; right: 8px; width: auto; bottom: calc(8px + var(--safe-b)); }
+}
+/* seven menu buttons across a narrow phone */
+@media (orientation: portrait) and (max-width: 400px) {
+  .mNav { padding: 0 2px; }
+  .mNav button { font-size: 12px; }
 }
 @media (orientation: portrait) and (max-width: 1000px) and (max-height: 700px) {
   #menu { grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 44vh) auto auto; }

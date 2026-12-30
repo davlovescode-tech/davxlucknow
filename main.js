@@ -21,6 +21,7 @@ import { initLive, updateLive, liveStatus, setEnvOverride, envState } from './js
 import { initFx, updateFx } from './js/fx.js';
 import { initMissions, beginMission, endMission, updateMission, activeMission, MISSIONS } from './js/missions.js';
 import { gameFlightStart, updateGame, savePilot, pilot } from './js/game.js';
+import { initBoard } from './js/board.js';
 import { opt, setOpt, onOpt, liveryFor } from './js/settings.js';
 import { initAudio, updateAudio, stallWarn, gearWarn, setMuted, setVolume, suspendAudio } from './js/audio.js';
 import { hush } from './js/voice.js';
@@ -92,6 +93,7 @@ async function boot() {
   initHud();
   initLive(scene, LOWQ, renderer);
   initMissions(scene);
+  initBoard();
   initPhoto({ canvas: renderer.domElement, camera, render: () => render(0) });
   initFinder(scene);
   listen();

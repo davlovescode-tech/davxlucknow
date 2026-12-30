@@ -1,4 +1,4 @@
-// FlyDav Lucknow - the home screen: free flight, departures board, hangar, logbook and settings
+// FlyDav Lucknow - the home screen: free flight, departures board, hangar, leaderboard, logbook and settings
 import { S } from './g.js';
 import { icon } from './icons.js';
 import { opt, setOpt, onOpt, liveryFor, setLivery } from './settings.js';
@@ -6,6 +6,7 @@ import { AC_SPECS, AC_BY_ID } from './aircraft.js';
 import { LIVERIES, LIVERY } from './liveries.js';
 import { TIMES, WEATHERS, liveReport } from './live.js';
 import { pilot, rankInfo, LANDMARKS, ACHIEVEMENTS } from './game.js';
+import { sendScore, fetchBoard, tidyName, nameFits } from './board.js';
 import { MISSIONS } from './missions.js';
 import { click } from './audio.js';
 
@@ -27,6 +28,50 @@ export function epaulette(rank, width = 30) {
 }
 export const credit = `<span>Made by <b>Daviccino</b></span><a href="${IG}" target="_blank" rel="noopener">@chocosdealer on Instagram</a>`;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const flown = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')} min` : `${Math.floor(s / 60)} min`;
+const board = { by: 'time', data: {}, note: '' };
+
+function boardList() {
+  const by = board.by, d = board.data[by];
+  if (!d) return '<p class="note">Loading the leaderboard…</p>';
+  if (d.state === 'off') return '<p class="note">The leaderboard is not switched on yet. Your name is kept on this device, and your flights will count once it is.</p>';
+  if (d.state !== 'ok') return '<p class="note">The leaderboard could not be reached. Check your connection.</p><button class="btn" data-a="reload">Try again</button>';
+  if (!d.rows.length) return `<p class="note">No pilots here yet. ${by === 'time' ? 'Save a name and fly for a minute to be the first.' : 'Save a name and pass a mission to be the first.'}</p>`;
+  const line = r => `<li class="${r.you ? 'you' : ''} ${r.rank <= 3 ? `top${r.rank}` : ''}"><b>${r.rank}</b>
+    <span>${esc(r.name)}<small>${r.you ? 'You, ' : ''}${rankInfo(r.xp).rank.name}</small></span>
+    <em>${by === 'time' ? flown(r.air) : `${r.done} of ${MISSIONS.length}<small>${r.pts} grade points</small>`}</em></li>`;
+  const below = d.you && !d.rows.some(r => r.you) ? `<li class="gap" aria-hidden="true"></li>${line(d.you)}` : '';
+  return `<div class="rHead"><span>Rank</span><span>Pilot</span><span>${by === 'time' ? 'Time in the air' : 'Missions passed'}</span></div>
+    <ol>${d.rows.map(line).join('')}${below}</ol>`;
+}
+function boardNote(text) {
+  board.note = text;
+  const p = panel.querySelector('.callsign .note');
+  if (p) p.textContent = text;
+}
+async function loadBoard() {
+  const by = board.by;
+  const sent = await sendScore({ now: true });
+  if (sent?.state === 'taken') boardNote('That name is taken. Pick another one.');
+  board.data[by] = await fetchBoard(by);
+  const list = section === 'board' && board.by === by && panel.querySelector('.ranks');
+  if (list) list.innerHTML = boardList();
+}
+async function saveName(typed) {
+  const name = tidyName(typed);
+  if (!nameFits(name)) return boardNote('Use 2 to 16 letters or numbers.');
+  boardNote('Saving…');
+  const out = await sendScore({ force: true, name });
+  if (out.state === 'taken') return boardNote('That name is taken. Try another one.');
+  if (out.state === 'name') return boardNote('That name is not allowed. Try another one.');
+  if (out.state === 'banned') return boardNote('This device has been taken off the leaderboard.');
+  if (out.state !== 'ok' && out.state !== 'off') return boardNote('Could not save just now. Try again in a moment.');
+  setOpt('pilotName', out.name || name);
+  pilotCard();
+  const place = out.rank?.time;
+  boardNote(out.state === 'off' ? 'Saved on this device.' : place ? `Saved. You are number ${place} for flight time.` : 'Saved. Fly for a minute to appear on the board.');
+  loadBoard();
+}
 const date = t => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const chips = (name, list, value) => `<div class="chips" role="group" aria-label="${name}">${list.map(x =>
   `<button data-set="${name}" data-value="${x.id}" class="${x.id === value ? 'on' : ''}" aria-pressed="${x.id === value}">${icon(x.icon)}<span>${x.name}</span></button>`).join('')}</div>`;
@@ -97,9 +142,18 @@ const views = {
     <p class="note">${liv.note}.</p>`;
   },
 
+  board: () => `
+    <h2>Leaderboard</h2>
+    <form class="callsign" novalidate>
+      <label for="callsign">Your pilot name</label>
+      <div><input id="callsign" type="text" maxlength="16" placeholder="Pick a nickname" autocomplete="off" spellcheck="false" enterkeyhint="done" value="${esc(opt.pilotName)}"><button class="btn primary" type="submit">Save</button></div>
+      <p class="note" aria-live="polite">${esc(board.note || (opt.pilotName ? 'Your flights go on the board by themselves.' : 'Everyone can see it, so use a nickname.'))}</p>
+    </form>
+    <div class="seg" role="group" aria-label="Rank pilots by">${[['time', 'Flight time'], ['missions', 'Missions']].map(([v, n]) => `<button data-by="${v}" class="${board.by === v ? 'on' : ''}" aria-pressed="${board.by === v}">${n}</button>`).join('')}</div>
+    <div class="ranks">${boardList()}</div>`,
+
   log: () => {
     const { rank, next, progress } = rankInfo(), seen = Object.keys(pilot.seen).length, done = Object.keys(pilot.done).length;
-    const hours = pilot.seconds / 3600;
     return `
     <h2>Logbook</h2>
     <div class="rankBig">${epaulette(rank, 46)}<div><b>${rank.name}</b>
@@ -109,7 +163,7 @@ const views = {
       <div><dt>Flights</dt><dd>${pilot.flights}</dd></div>
       <div><dt>Landings</dt><dd>${pilot.landings}</dd></div>
       <div><dt>Softest landing</dt><dd>${pilot.best === null ? 'None yet' : `${pilot.best} ft/min`}</dd></div>
-      <div><dt>Time flown</dt><dd>${hours >= 1 ? `${hours.toFixed(1)} h` : `${Math.round(pilot.seconds / 60)} min`}</dd></div>
+      <div><dt>Time in the air</dt><dd>${flown(pilot.air)}</dd></div>
       <div><dt>Distance</dt><dd>${Math.round(pilot.metres / 1000).toLocaleString('en-IN')} km</dd></div>
     </dl>
     <h3>Landmark passport <small>${seen} of ${LANDMARKS.length}</small></h3>
@@ -145,14 +199,17 @@ const views = {
   },
 };
 
+function pilotCard() {
+  const { rank, progress } = rankInfo(), name = opt.pilotName;
+  root.querySelector('.pilotCard').innerHTML = `${epaulette(rank, 26)}<span><b>${esc(name || rank.name)}</b><i class="xpbar"><u style="width:${Math.round(progress * 100)}%"></u></i><small>${name ? `${rank.name}, ` : ''}${pilot.xp.toLocaleString('en-IN')} XP</small></span>`;
+}
 function render(keepScroll) {
   if (!root) return;
   const top = panel.scrollTop;
   panel.innerHTML = views[section]();
   panel.scrollTop = keepScroll ? top : 0;
   for (const b of root.querySelectorAll('.mNav [data-go]')) { b.classList.toggle('on', b.dataset.go === section); b.setAttribute('aria-current', b.dataset.go === section); }
-  const { rank, progress } = rankInfo();
-  root.querySelector('.pilotCard').innerHTML = `${epaulette(rank, 26)}<span><b>${rank.name}</b><i class="xpbar"><u style="width:${Math.round(progress * 100)}%"></u></i><small>${pilot.xp.toLocaleString('en-IN')} XP</small></span>`;
+  pilotCard();
   const a = AC_BY_ID[opt.aircraft] || AC_SPECS[0];
   hero.querySelector('.heroName').textContent = a.name;
   hero.querySelector('.heroSub').textContent = `${LIVERY[liveryFor(a.id)].name} livery`;
@@ -163,7 +220,9 @@ function render(keepScroll) {
 function go(id) {
   if (id === 'house') { actions.finder(); return; }
   const changed = id !== section;
+  if (changed) board.note = '';
   section = id; render(!changed);
+  if (id === 'board') loadBoard();
 }
 
 export function initMenu(handlers) {
@@ -175,7 +234,7 @@ export function initMenu(handlers) {
       <button class="pilotCard" data-go="log" aria-label="Open your logbook"></button>
     </header>
     <nav class="mNav" aria-label="Main menu">
-      ${[['fly', 'plane-takeoff', 'Free flight'], ['missions', 'flag', 'Missions'], ['hangar', 'plane', 'Hangar'], ['log', 'book-open', 'Logbook'], ['house', 'house', 'My house'], ['settings', 'sliders-horizontal', 'Settings']]
+      ${[['fly', 'plane-takeoff', 'Free flight'], ['missions', 'flag', 'Missions'], ['hangar', 'plane', 'Hangar'], ['board', 'trophy', 'Leaderboard'], ['log', 'book-open', 'Logbook'], ['house', 'house', 'My house'], ['settings', 'sliders-horizontal', 'Settings']]
         .map(([id, ic, name]) => `<button data-go="${id}">${icon(ic)}<span>${name}</span></button>`).join('')}
     </nav>
     <main class="mPanel"></main>
@@ -193,6 +252,8 @@ export function initMenu(handlers) {
     if (d.go) go(d.go);
     else if (d.a === 'fly') actions.fly();
     else if (d.a === 'mission') actions.mission(MISSIONS.find(m => m.id === mission));
+    else if (d.a === 'reload') { delete board.data[board.by]; render(true); loadBoard(); }
+    else if (d.by) { board.by = d.by; render(true); loadBoard(); }
     else if (d.set) { setOpt(d.set, d.value); render(true); }
     else if (d.mission) { mission = d.mission; render(true); }
     else if (d.ac) { setOpt('aircraft', d.ac); actions.preview(); render(true); }
@@ -204,10 +265,17 @@ export function initMenu(handlers) {
     if (d.toggle) { setOpt(d.toggle, e.target.checked); if (d.toggle === 'tilt' && e.target.checked) actions.tilt(); }
   });
   root.addEventListener('input', e => { const k = e.target.dataset.range; if (k) setOpt(k, +e.target.value); });
+  root.addEventListener('submit', e => {
+    e.preventDefault();
+    const input = e.target.querySelector('#callsign');
+    input.blur(); // put the phone's keyboard away
+    saveName(input.value);
+  });
 }
 export function showMenu(to) {
   if (to) section = to;
   root.hidden = false; render(false);
+  if (section === 'board') loadBoard();
 }
 export function hideMenu() { root.hidden = true; }
 export const menuSection = () => section;
@@ -223,5 +291,5 @@ export function heroArea() {
 export function refreshMenu() {
   if (!root || root.hidden) return;
   if (section === 'fly') { const p = panel.querySelector('.liveNow'); if (p) p.textContent = liveLine(); }
-  else render(true);
+  else if (section !== 'board') render(true); // redrawing would wipe a half-typed name
 }

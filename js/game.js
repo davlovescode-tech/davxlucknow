@@ -34,11 +34,12 @@ export const ACHIEVEMENTS = [
   { id: 'board', name: 'Full departures board', desc: 'Finish every mission', xp: 500 },
 ];
 
-const blank = () => ({ xp: 0, flights: 0, landings: 0, best: null, seconds: 0, metres: 0, seen: {}, done: {}, missions: {}, log: [] });
+const blank = () => ({ xp: 0, flights: 0, landings: 0, best: null, seconds: 0, air: null, metres: 0, seen: {}, done: {}, missions: {}, log: [] });
 function load() {
   try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch (e) { return blank(); }
 }
 export const pilot = load();
+pilot.air ??= pilot.seconds; // time off the ground; logbooks from before it was counted start from the total
 export function savePilot() {
   try { localStorage.setItem(KEY, JSON.stringify(pilot)); } catch (e) { /* storage blocked: lasts for this visit */ }
 }
@@ -109,7 +110,7 @@ bus.on('touchdown', ({ fpm, x, z }) => {
 export function updateGame(dt) {
   if (S.mode !== 'fly' || S.paused || S.crashed || !S.sys) return;
   pilot.seconds += dt;
-  if (!S.onGround) { airTime += dt; pilot.metres += S.v * dt; }
+  if (!S.onGround) { airTime += dt; pilot.air += dt; pilot.metres += S.v * dt; }
   if (wasGround && !S.onGround && S.v > 8) { achieve('wheels'); }
   wasGround = S.onGround;
   saveTick += dt; if (saveTick > 15) { saveTick = 0; savePilot(); }

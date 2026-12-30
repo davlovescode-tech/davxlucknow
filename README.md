@@ -13,6 +13,7 @@ Open the site, pick a start and press **Start flight**. You can install it from 
 - **Free flight:** start in the air over Gomti Nagar, on runway 27, cold and dark at the stand, or on final approach. Choose the time of day and the weather, or use Lucknow's live conditions.
 - **Missions:** five graded flights, from a heritage ring tour to a monsoon landing.
 - **Hangar:** five aircraft and four FlyDav liveries.
+- **Leaderboard:** pick a pilot name and get ranked worldwide by time in the air or missions passed.
 - **Logbook:** flight hours, landings, best touchdown, pilot rank and achievements.
 - **My house:** type an address and fly there.
 - **Map:** satellite view of the city with streets and landmarks. Tap to jump to a spot.
@@ -55,6 +56,17 @@ Liveries: Nawab, Chikankari, Gomti sunset and Neon night. They are FlyDav's own 
 - **Buildings:** Overture Maps footprints (OpenStreetMap, Google and Microsoft), with VIDA's merge of the same three as a fallback. Outlines are real; most heights and all facades are estimated. Roofs are coloured from the satellite photo, and trees are placed where the photo is green. The pause menu shows how many buildings have loaded.
 - **Streets:** OpenStreetMap. The baked map loads at start. Six central tiles (`t_1_2`, `t_2_1`, `t_2_2`, `t_2_3`, `t_3_2`, `t_3_3`) are listed in `js/lko/man.json` but were never committed, so the player's browser downloads them from OpenStreetMap (Overpass) on first visit and caches them. To ship them with the site instead, add those files to `js/lko/`.
 - **Landmarks:** Rumi Darwaza, Bara and Chota Imambara, the Husainabad Clock Tower, Satkhanda, Jama Masjid, La Martiniere, Vidhan Bhawan, Charbagh station, Ambedkar Park, Ekana stadium, Chattar Manzil, Safed Baradari and the Residency memorial are modelled by hand in `js/monuments.js`. They are likenesses, not surveys: each one turns and stretches to fit the real outline on the map when it loads. The Residency's buildings are drawn as ruins, and old-city buildings get arched facades. The Gomti and its bridges, Janeshwar Mishra Park and the airport are also modelled by hand.
+
+## Switching on the leaderboard
+
+The site is static, so the scores need a small store. Do this once in the Vercel dashboard:
+
+1. Open the project and go to **Storage**.
+2. Add **Upstash for Redis** from the Marketplace, on the free plan.
+3. Connect it to this project. That adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+4. Redeploy.
+
+`api/leaderboard.js` keeps names unique, filters rude ones, lets flight time grow only as fast as the clock and limits how often one address can ask. Scores still come from the player's browser, so a determined cheat can fake them. To remove a pilot, in the Upstash data browser: read their id from `fd:name:<their name in small letters, without spaces>`, delete `fd:pilot:<id>` and add the id to the set `fd:banned`.
 
 ## Before promoting the site
 
