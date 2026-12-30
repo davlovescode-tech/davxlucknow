@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { PMTiles, VectorTile, Pbf } from './vendor/tiles.js';
 import { CFG, geo, bus, clamp, rad } from './g.js';
 import { wallMaterial, roofMaterial, STYLE } from './facades.js';
+import { monumentAt, noteOutline, settleMonuments, smallestBox } from './monuments.js';
 
 // Overture Maps joins OpenStreetMap, Microsoft and Google outlines and adds heights (ODbL)
 const STAC = 'https://stac.overturemaps.org/catalog.json';
@@ -22,13 +23,9 @@ export const city = { version: 0 }; // goes up when buildings appear or go, for 
 const circle = (lat, lon, r) => { const c = geo(lat, lon); return (x, z) => (x - c.x) ** 2 + (z - c.z) ** 2 < r * r; };
 const OLD_CITY = [circle(26.8665, 80.9085, 1300), circle(26.8470, 80.9260, 650), circle(26.8560, 80.9120, 800)];
 const GANJ = circle(26.8510, 80.9462, 430);
-// ground taken by the hand-built landmarks, so no plain block pokes through them
-const KEEP_CLEAR = [
-  [26.8694, 80.9186, 85], [26.8685, 80.9160, 24], [26.8703, 80.9167, 12], [26.8695, 80.9148, 12], [26.8688, 80.9150, 26],
-  [26.8539, 80.9250, 45], [26.8527, 80.9310, 30], [26.8497, 80.9285, 30], [26.8540, 80.9575, 46], [26.8485, 80.9390, 70],
-  [26.8450, 80.9395, 70], [26.8570, 81.0170, 165], [26.8490, 81.0040, 145], [26.8310, 80.9220, 100], [26.8712, 80.9190, 20],
-  [26.8509, 80.9415, 30],
-].map(([lat, lon, r]) => circle(lat, lon, r));
+// the nawabi quarters, where big fronts keep their cusped arches; and the Residency, still a ruin
+const HERITAGE = [circle(26.8712, 80.9105, 520), circle(26.8735, 80.9035, 420), circle(26.8578, 80.9300, 330), circle(26.8519, 80.9330, 260)];
+const RUINS = circle(26.8618, 80.9257, 190);
 const underAirport = (x, z) => Math.abs(x) < 1800 && z > -260 && z < 1800;
 
 // ---------- paint ----------
@@ -42,6 +39,7 @@ const PAINT = {
   industrial: colours([0xb9b6ae, 0xa9a7a2, 0xc7c2b4]),
   sacred: colours([0xf6f3ea, 0xf2dfc0, 0xefc9a0, 0xd7e6d8]),
   brick: colours([0xffffff, 0xe8d8d0]),
+  heritage: colours([0xf1e3bf, 0xe9d3a4, 0xf4ecd9, 0xe3c08c, 0xefdcb8]),
 };
 const ROOF = colours([0xa8a49b, 0x8f8b85, 0xb8b1a3, 0x9c7c69, 0x7f848a, 0xc4bdb0]); // without the photo
 const COPING = colours([0xd8d3c8])[0], CONCRETE = colours([0x9a968d])[0], DOOR = colours([0x3d5a63])[0];
@@ -96,10 +94,15 @@ function record(t, f, extent, i) {
     for (let a = 0, b = n - 1; a < b; a++, b--) for (let c = 0; c < 2; c++) { const s = p[a * 2 + c]; p[a * 2 + c] = p[b * 2 + c]; p[b * 2 + c] = s; }
     area = -area;
   }
-  if (area < 16 || area > 80000 || underAirport(cx, cz) || KEEP_CLEAR.some(inside => inside(cx, cz))) return;
+  if (area < 16 || area > 80000 || underAirport(cx, cz)) return;
+  const site = monumentAt(cx, cz);
+  if (site) { noteOutline(site, p, n); return; }
   const seed = (Math.imul(t.tx, 73856093) ^ Math.imul(t.ty, 19349663) ^ Math.imul(i, 83492791)) >>> 0;
   const kind = kindOf(f.properties), old = OLD_CITY.some(inside => inside(cx, cz));
   const rec = { p, n, area, cx, cz, seed, kind, old, ganj: GANJ(cx, cz), ...heightOf(f.properties, area, seed, kind, old) };
+  rec.ruin = RUINS(cx, cz);
+  rec.heritage = !rec.ruin && HERITAGE.some(inside => inside(cx, cz)) && (area > 220 || kind === 'sacred' || rand(seed, 5) < 0.45);
+  rec.mosque = /mosque/.test(`${f.properties.class || ''} ${f.properties.subtype || ''}`);
 
   const ci = clamp(Math.floor((cx - t.x0) / t.step), 0, t.split - 1), cj = clamp(Math.floor((cz - t.z0) / t.step), 0, t.split - 1);
   const key = cj * t.split + ci;
@@ -123,7 +126,9 @@ function within(p, n, x, z) {
   }
   return yes;
 }
-export function blocked(x, z) {
+// no trees through a house or a monument
+export const blocked = (x, z) => occupied(x, z) || !!monumentAt(x, z);
+function occupied(x, z) {
   const cell = Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
   for (const t of tiles.values()) for (const r of t.grid.get(cell) || []) if (within(r.p, r.n, x, z)) return true;
   return false;
@@ -151,6 +156,8 @@ const shade = (col, k) => [col[0] * k | 0, col[1] * k | 0, col[2] * k | 0];
 function dress(r) {
   const s = r.seed, a = rand(s, 2), b = rand(s, 3);
   const pick = list => list[(rand(s, 4) * list.length) | 0];
+  if (r.ruin) return { paint: PAINT.brick[0], upper: STYLE.RUIN, ground: STYLE.RUIN, bare: true };
+  if (r.heritage) return { paint: pick(PAINT.heritage), upper: a < 0.8 ? STYLE.ARCH : STYLE.OLD, ground: r.kind !== 'sacred' && b < 0.3 ? STYLE.BAZAAR : STYLE.ARCH };
   if (r.kind === 'sacred') return { paint: pick(PAINT.sacred), upper: STYLE.OLD, ground: STYLE.OLD };
   if (r.kind === 'industrial') return { paint: pick(PAINT.industrial), upper: STYLE.SIDE, ground: STYLE.SIDE };
   if (r.kind === 'civic') return { paint: pick(PAINT.civic), upper: a < 0.5 ? STYLE.OLD : STYLE.HOME, ground: STYLE.LOBBY };
@@ -163,9 +170,28 @@ function dress(r) {
   return { paint: pick(PAINT.home), upper: a < 0.57 ? STYLE.HOME : STYLE.BALCONY, ground: b < 0.11 ? STYLE.GROCER : b < 0.2 ? STYLE.CHEMIST : STYLE.DOOR };
 }
 
+// the Residency has stood roofless since 1857
+function addRuin(walls, r, d, tag) {
+  const p = r.p, n = r.n;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, len = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]);
+    if (len < 0.2) continue;
+    const bits = Math.ceil(len / 3.2);
+    for (let k = 0; k < bits; k++) {
+      const at = t => [p[i * 2] + (p[j * 2] - p[i * 2]) * t, p[i * 2 + 1] + (p[j * 2 + 1] - p[i * 2 + 1]) * t];
+      const [ax, az] = at(k / bits), [bx, bz] = at((k + 1) / bits);
+      const h = Math.min(r.h, 9.6) * (0.35 + 0.65 * rand(r.seed, 20 + i * 7 + k)), u0 = k * len / bits / 6.4, u1 = (k + 1) * len / bits / 6.4, f = h / FLOOR;
+      const fac = [d.upper, d.ground, tag];
+      wall(walls, ax, az, bx, bz, 0, h, d.paint, [u0, 0, u0, f, u1, f, u1, 0], fac);
+      wall(walls, bx, bz, ax, az, 0, h, d.paint, [u1, 0, u1, f, u0, f, u0, 0], fac);
+    }
+  }
+}
+
 function addBase(job, r) {
   const { walls, roofs, crowns } = job, d = dress(r), p = r.p, n = r.n;
   const top = r.h, lip = top + PARAPET, tag = r.seed & 255;
+  if (r.ruin) return addRuin(walls, r, d, tag);
   let longest = 0, front = 0;
   for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); if (l > longest) { longest = l; front = i; } }
   const shift = (r.seed >> 8 & 1) * 0.5;
@@ -187,11 +213,28 @@ function addBase(job, r) {
     const up = (p[b * 2 + 1] - p[a * 2 + 1]) * (p[c * 2] - p[a * 2]) - (p[b * 2] - p[a * 2]) * (p[c * 2 + 1] - p[a * 2 + 1]) > 0;
     roofs.i.push(base + a, base + (up ? b : c), base + (up ? c : b));
   }
-  if (r.kind === 'sacred' && r.area > 30 && within(p, n, r.cx, r.cz)) crowns.push({ x: r.cx, y: top, z: r.cz, r: clamp(Math.sqrt(r.area) * 0.24, 1.4, 7), temple: rand(r.seed, 5) < 0.55 });
+  if (r.mosque && r.area > 180) addMosque(crowns, r);
+  else if (r.kind === 'sacred' && r.area > 30 && within(p, n, r.cx, r.cz)) crowns.push({ x: r.cx, y: top, z: r.cz, r: clamp(Math.sqrt(r.area) * 0.24, 1.4, 7), temple: !r.mosque && !r.heritage && rand(r.seed, 5) < 0.55 });
+}
+
+// three domes along the hall and a minaret at each end of the front, which looks east
+function addMosque(crowns, r) {
+  const box = smallestBox(r.p);
+  if (!box) return;
+  const long = box.w >= box.d, wide = Math.max(box.w, box.d), thin = Math.min(box.w, box.d);
+  let ux = long ? box.ux : -box.uz, uz = long ? box.uz : box.ux, vx = -uz, vz = ux;
+  if (vx < 0) { vx = -vx; vz = -vz; }
+  const size = clamp(thin * 0.24, 1.6, 6.5);
+  for (const [t, k] of [[0, 1], [-0.31, 0.74], [0.31, 0.74]]) {
+    const x = box.x + ux * wide * t, z = box.z + uz * wide * t;
+    if (within(r.p, r.n, x, z)) crowns.push({ x, y: r.h, z, r: Math.min(size * k, wide * 0.15), temple: false });
+  }
+  for (const t of [-0.47, 0.47]) crowns.push({ x: box.x + ux * wide * t + vx * thin * 0.42, y: 0, z: box.z + uz * wide * t + vz * thin * 0.42, r: clamp(wide * 0.035, 0.8, 1.6), minaret: r.h + clamp(wide * 0.32, 5, 14) });
 }
 
 // what only shows up close: the inside of the parapet, the stair room, tanks and dishes
 function addTrim(job, r) {
+  if (r.ruin) return;
   const { trim, tanks, dishes } = job, d = dress(r), p = r.p, n = r.n, top = r.h, lip = top + PARAPET;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
@@ -200,7 +243,12 @@ function addTrim(job, r) {
     const ix = -(bz - az) / len * 0.24, iz = (bx - ax) / len * 0.24;
     quad(trim, [ax, lip, az, ax + ix, lip, az + iz, bx + ix, lip, bz + iz, bx, lip, bz], 0, 1, 0, COPING);
   }
-  if (r.kind === 'industrial' || r.kind === 'sacred') return;
+  if (r.ruin) return;
+  if (r.heritage && r.area > 220) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1], k = Math.round(Math.hypot(bx - ax, bz - az) / 2.6);
+    for (let m = 0; m < k; m++) job.spikes.push({ x: ax + (bx - ax) * m / k, y: lip, z: az + (bz - az) * m / k });
+  }
+  if (r.kind === 'industrial' || r.kind === 'sacred' || (r.heritage && r.area > 220)) return;
   // a point on the roof, part of the way in from a corner
   const spot = (k, t) => [p[k * 2] + (r.cx - p[k * 2]) * t, p[k * 2 + 1] + (r.cz - p[k * 2 + 1]) * t];
   const corner = (rand(r.seed, 6) * n) | 0;
@@ -256,6 +304,7 @@ function prepare(tint) {
     tank: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }),
     dish: new THREE.MeshStandardMaterial({ color: 0xd9dbd8, roughness: 0.55, side: THREE.DoubleSide }),
     dome: new THREE.MeshStandardMaterial({ color: 0xf1ede2, roughness: 0.55 }),
+    lime: new THREE.MeshStandardMaterial({ color: 0xd9c393, roughness: 0.85 }),
     saffron: new THREE.MeshStandardMaterial({ color: 0xe2a56a, roughness: 0.7 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xc9a24e, roughness: 0.35, metalness: 0.8 }),
   };
@@ -267,6 +316,9 @@ function prepare(tint) {
     drum: new THREE.CylinderGeometry(1.04, 1.08, 0.5, 14),
     spire: new THREE.LatheGeometry(spire, 10),
     finial: new THREE.ConeGeometry(0.14, 0.7, 8),
+    spike: new THREE.LatheGeometry([[0.2, 0], [0.1, 0.34], [0.17, 0.46], [0.07, 0.86], [0.11, 0.98], [0.001, 1.3]].map(([x, y]) => new THREE.Vector2(x, y)), 5),
+    shaft: new THREE.CylinderGeometry(0.78, 1, 1, 8).translate(0, 0.5, 0),
+    gallery: new THREE.CylinderGeometry(1.55, 1, 0.7, 8),
   };
 }
 
@@ -277,7 +329,10 @@ function finishBase(job) {
   if (job.walls.i.length) g.add(makeMesh(job.walls, mats.walls), makeMesh(job.roofs, mats.roofs));
   for (const c of job.crowns) {
     const add = (geo_, mat, s, sy, y) => { const m = new THREE.Mesh(geo_, mat); m.scale.set(s, sy, s); m.position.set(c.x, c.y + y, c.z); m.castShadow = !lowq; g.add(m); };
-    if (c.temple) { add(shapes.spire, mats.saffron, c.r * 0.8, c.r * 0.85, 0); add(shapes.finial, mats.gold, c.r, c.r, c.r * 2.6); }
+    if (c.minaret) {
+      add(shapes.shaft, mats.dome, c.r, c.minaret, 0); add(shapes.gallery, mats.dome, c.r, c.r, c.minaret * 0.72);
+      add(shapes.drum, mats.dome, c.r * 1.3, c.r, c.minaret + c.r * 0.25); add(shapes.dome, mats.dome, c.r * 1.2, c.r * 1.7, c.minaret + c.r * 0.5); add(shapes.finial, mats.gold, c.r, c.r, c.minaret + c.r * 2.4);
+    } else if (c.temple) { add(shapes.spire, mats.saffron, c.r * 0.8, c.r * 0.85, 0); add(shapes.finial, mats.gold, c.r, c.r, c.r * 2.6); }
     else { add(shapes.drum, mats.dome, c.r, c.r, c.r * 0.25); add(shapes.dome, mats.dome, c.r, c.r * 1.12, c.r * 0.5); add(shapes.finial, mats.gold, c.r, c.r, c.r * 1.9); }
   }
   return g;
@@ -294,6 +349,7 @@ function finishTrim(job) {
     g.add(m);
   };
   set(shapes.tank, mats.tank, job.tanks, (o, m, i) => { dummy.scale.setScalar(o.s); m.setColorAt(i, TANKS[(o.c * TANKS.length) | 0]); });
+  set(shapes.spike, mats.lime, job.spikes, () => { dummy.scale.setScalar(0.72); });
   set(shapes.dish, mats.dish, job.dishes, o => { dummy.rotation.set(-0.7, o.turn, 0, 'YXZ'); }); // tipped up to the southern sky
   return g;
 }
@@ -315,7 +371,7 @@ function nextJob(p) {
     }
   }
   if (!best) return null;
-  return { ...best, i: 0, walls: buffer(true), roofs: buffer(false), trim: buffer(false), crowns: [], tanks: [], dishes: [] };
+  return { ...best, i: 0, walls: buffer(true), roofs: buffer(false), trim: buffer(false), crowns: [], tanks: [], dishes: [], spikes: [] };
 }
 
 // a few milliseconds of work each frame, so flying stays smooth; more while nothing moves
@@ -331,6 +387,7 @@ export function pumpCity(p, idle) {
       if (!(q.at & 31) && performance.now() > deadline) return;
     }
     t.state = 'ready'; t.queue = null;
+    settleMonuments(occupied);
   }
   while (performance.now() < deadline) {
     if (!job) job = nextJob(p);

@@ -6,7 +6,7 @@ import { roofUniforms } from './bake.js';
 export const facadeUniforms = { uNight: { value: 0 } };
 
 // one layer is two window bays (6.4 m) wide and one floor (3.2 m) high
-export const STYLE = { HOME: 0, BALCONY: 1, SIDE: 2, GLASS: 3, OLD: 4, BRICK: 5, FLATS: 6, DOOR: 7, GROCER: 8, CHEMIST: 9, BAZAAR: 10, LOBBY: 11, PARAPET: 12, NONE: 255 };
+export const STYLE = { HOME: 0, BALCONY: 1, SIDE: 2, GLASS: 3, OLD: 4, BRICK: 5, FLATS: 6, DOOR: 7, GROCER: 8, CHEMIST: 9, BAZAAR: 10, LOBBY: 11, PARAPET: 12, ARCH: 13, RUIN: 14, NONE: 255 };
 const W = 256, H = 128;
 // what each pixel is: plaster takes the building's paint, fixed keeps its own colour,
 // glass keeps its colour, shines, and may light up at night (shop signs are lit this way too)
@@ -17,6 +17,9 @@ function brush(c, m, rnd) {
   const b = {
     c, rnd,
     rect(x, y, w, h, colour, kind = FIXED) { c.fillStyle = colour; c.fillRect(x, y, w, h); m.fillStyle = mask(kind); m.fillRect(x, y, w, h); },
+    disc(x, y, r, colour, kind = FIXED) {
+      for (const [g, style] of [[c, colour], [m, mask(kind)]]) { g.fillStyle = style; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+    },
     // a shadow or a stain: darkens without changing what the pixel is
     shade(x, y, w, h, alpha) { c.fillStyle = `rgba(30,24,18,${alpha})`; c.fillRect(x, y, w, h); },
     arch(cx, top, half, bottom, colour, kind = FIXED) {
@@ -175,6 +178,32 @@ const LAYERS = [
   },
   // PARAPET: plain wall with a coping along the top
   b => { b.grime(1.2); b.rect(0, 0, W, 18, '#dcd7cc'); b.shade(0, 18, W, 12, 0.28); },
+  // ARCH: cusped arches in carved lime plaster, the old nawabi front
+  b => {
+    b.grime(1.1);
+    for (const x of [0, 124, 248]) { b.rect(x, 0, 8, H, '#f6ecd2', PLASTER); b.shade(x + 8, 0, 3, H, 0.2); b.rect(x - 2, 14, 12, 6, '#f9f1dc'); b.rect(x - 2, 112, 12, 6, '#f9f1dc'); }
+    b.rect(0, 0, W, 9, '#f4ebd4', PLASTER); b.shade(0, 9, W, 4, 0.28);
+    for (let x = 3; x < W; x += 9) b.rect(x, 13, 4, 4, '#ecdfbd');
+    for (const cx of [66, 190]) {
+      b.rect(cx - 48, 20, 96, 98, '#f1e4c4', PLASTER); b.shade(cx - 48, 20, 96, 2, 0.22);
+      for (const dx of [-38, 38]) { b.disc(cx + dx, 33, 5, '#ddca9f'); b.disc(cx + dx, 33, 2, '#f7eed8'); } // rosettes
+      b.arch(cx, 25, 38, 117, '#faf3e0'); b.arch(cx, 32, 31, 117, '#4a382a');
+      for (let i = 0; i <= 8; i++) { const a = Math.PI + i * Math.PI / 8; b.disc(cx + Math.cos(a) * 31, 63 + Math.sin(a) * 31, 5, '#faf3e0'); } // the cusps
+      for (const y of [72, 88, 104]) for (const dx of [-31, 31]) b.disc(cx + dx, y, 3, '#efe2c2');
+      b.rect(cx - 17, 68, 34, 49, '#2a1f16'); b.rect(cx - 15, 70, 14, 30, '#31414f', GLASS); b.rect(cx + 1, 70, 14, 30, '#25303b', GLASS);
+      b.rect(cx - 1, 68, 2, 49, '#6d5236'); b.shade(cx - 24, 52, 48, 16, 0.22);
+    }
+    b.rect(0, 117, W, 11, '#e8dcc0'); b.shade(0, 117, W, 2, 0.3);
+  },
+  // RUIN: the shelled lakhauri brick of the Residency
+  b => {
+    b.rect(0, 0, W, H, '#7f5843');
+    for (let y = 0; y < H; y += 6) for (let x = -(y % 12); x < W; x += 13) b.rect(x, y, 12, 5, ['#93664e', '#7e5541', '#9b7157', '#714c3b'][(b.rnd() * 4) | 0]);
+    for (let i = 0; i < 9; i++) { const x = b.rnd() * W, y = b.rnd() * H; for (let k = 0; k < 6; k++) b.disc(x + b.rnd() * 30 - 15, y + b.rnd() * 18 - 9, 4 + b.rnd() * 9, '#b9a78b'); } // what is left of the plaster
+    for (let i = 0; i < 46; i++) b.disc(b.rnd() * W, b.rnd() * H, 1 + b.rnd() * 3, '#4f3428'); // shot marks
+    for (const cx of [66, 190]) { b.arch(cx, 26, 27, 104, '#c9b494'); b.arch(cx, 33, 20, 101, '#1d1510'); }
+    b.grime(2.2);
+  },
 ];
 
 function paintAtlas() {

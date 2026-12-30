@@ -12,7 +12,7 @@ import { toggleMap, mapIsOpen, updateMap, drawMini } from './map.js';
 import { drawPanel } from './panel.js';
 import { epaulette, credit } from './menu.js';
 import { sayRadio, updateVoice, hush } from './voice.js';
-import { TIMES, WEATHERS } from './live.js';
+import { TIMES, WEATHERS, liveStatus } from './live.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const coarse = () => matchMedia('(pointer: coarse)').matches || innerWidth < 760;
@@ -218,6 +218,7 @@ function buildScreens() {
       <button class="btn" data-a="photo">${icon('aperture')} Photo mode</button>
       <button class="btn" data-a="exit">${icon('log-out')} Main menu</button>
     </div>
+    <p class="mapData"></p>
     <footer class="signature">${credit}</footer></div></div>`);
   el.result = add(`<div class="overlay" id="result" hidden role="dialog" aria-label="Flight result"><div class="sheet">
     <div class="bigGrade"></div><h2></h2><p class="sub"></p><dl class="stats"></dl><p class="xp"></p>
@@ -244,7 +245,14 @@ function statRows(st) {
   return stat('Flight time', fmtT(st.time)) + stat('Distance', `${(st.dist / 1000).toFixed(1)} km`) + stat('Highest', `${Math.round(st.maxAlt * FT).toLocaleString('en-IN')} ft`)
     + stat('Fastest', `${Math.round(st.maxSpd * KTS)} kt`) + stat('Touchdown', st.landFpm ? `${Math.round(st.landFpm)} ft/min` : 'Still flying');
 }
+// what the city around you is made of right now, and who the map data belongs to
+function mapData() {
+  const s = liveStatus(), n = s.drawn.toLocaleString('en-IN');
+  const city = s.drawn ? `${n} real buildings around you, from ${s.source}` : s.pending ? 'Real buildings are still loading' : s.errors ? 'Real buildings could not load' : 'No mapped buildings around you';
+  return `${city}. ${s.imagery ? 'Satellite photos are on' : 'Satellite photos have not loaded'}.<small>Imagery © Esri, Maxar, Earthstar Geographics. Map data © OpenStreetMap contributors, Google, Microsoft, Overture Maps.</small>`;
+}
 function fillPause() {
+  $('.mapData', el.pause).innerHTML = mapData();
   $('.stats', el.pause).innerHTML = statRows({ time: S.t - S.stats.t0, dist: S.stats.dist, maxAlt: S.stats.maxAlt, maxSpd: S.stats.maxSpd, landFpm: S.stats.tdCount ? S.stats.landFpm : 0 });
   const mission = activeMission();
   for (const [g, list, value] of [['time', TIMES, opt.time], ['weather', WEATHERS, opt.weather]]) {

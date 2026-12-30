@@ -384,6 +384,8 @@ body.touch #rightC { right: calc(60px + var(--safe-r)); }
 .xp:empty { display: none; }
 .signature { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin-top: 16px; padding-top: 12px; font-size: 13px; color: var(--soft); background: var(--stitch) top/100% 1px no-repeat; }
 .signature b { color: var(--chikan); }
+.mapData { margin: 12px 0 0; text-align: center; font-size: 12px; line-height: 1.45; color: var(--soft); }
+.mapData small { display: block; font-size: 10px; opacity: .75; }
 
 /* ---------- photo mode ---------- */
 body.photo #fly, body.photo #glass { display: none !important; }
@@ -514,6 +516,7 @@ body.photo #fly, body.photo #glass { display: none !important; }
   .sheetBtns { margin-top: 10px; }
   .sheetBtns .btn { flex-basis: 110px; min-height: 38px; padding: 0 10px; font-size: 16px; }
   .signature { margin-top: 8px; padding-top: 8px; font-size: 12px; }
+  .mapData { margin-top: 8px; font-size: 11px; line-height: 1.35; }
   .bigGrade { float: left; width: 58px; height: 58px; font-size: 34px; margin: 0; }
   .xp { margin-top: 6px; font-size: 19px; }
   .phDock { flex-direction: row; flex-wrap: wrap; justify-content: center; padding-top: 24px; }

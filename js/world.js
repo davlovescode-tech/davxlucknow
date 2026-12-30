@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createSky } from './sky.js';
 import { CFG, DATA, S, lerp, clamp, rad, geo, bus } from './g.js';
 import { buildAircraft } from './aircraft.js';
+import { buildMonuments } from './monuments.js';
 
 const G = geo;
 const V = THREE.Vector3;
@@ -365,109 +366,19 @@ export function buildWorld(scene, quality) {
   }
 
   // ---------- LANDMARKS ----------
-  const sand = 0xd8c39a, sandD = 0xcbb287;
   const lm = new THREE.Group(); grp.add(lm);
-  // Bara Imambara
-  {
-    const p = G(26.8694, 80.9186); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-35);
-    g2.add(box(130, 3, 70, 0xcfc0a2, 0, 0, 0));
-    g2.add(box(95, 18, 36, sand, 0, 3, 0, { cast: true }));
-    const dome = (x, z, r) => { const d = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: sandD, roughness: 0.8 })); d.position.set(x, 21, z); d.castShadow = true; g2.add(d); };
-    dome(0, 0, 9); dome(-30, 0, 6.5); dome(30, 0, 6.5);
-    for (const sx of [-50, 50]) {
-      const min = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3, 30, 10), new THREE.MeshStandardMaterial({ color: sand, roughness: 0.8 }));
-      min.position.set(sx, 18, 22); min.castShadow = true; g2.add(min);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), new THREE.MeshStandardMaterial({ color: 0xb99e5e, metalness: 0.4, roughness: 0.5 }));
-      cap.position.set(sx, 34, 22); g2.add(cap);
-    }
-    lm.add(g2);
-  }
-  // Rumi Darwaza
-  {
-    const p = G(26.8685, 80.9160); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-35);
-    g2.add(box(20, 4, 14, sandD, 0, 0, 0));
-    g2.add(box(14, 16, 10, sand, 0, 4, 0, { cast: true }));
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(5.5, 10, 11), new THREE.MeshStandardMaterial({ color: 0x2a2015 }));
-    arch.position.set(0, 8, 0.2); g2.add(arch);
-    g2.add(box(11, 3.5, 9, sandD, 0, 20, 0));
-    const d = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 8), new THREE.MeshStandardMaterial({ color: sand }));
-    d.position.set(0, 23.5, 0); g2.add(d);
-    lm.add(g2);
-  }
-  // Hussainabad Clock Tower
-  {
-    const p = G(26.8703, 80.9167);
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(3, 4.4, 38, 12), new THREE.MeshStandardMaterial({ color: 0xa5543c, roughness: 0.8 }));
-    t.position.set(p.x, 19, p.z); t.castShadow = true; lm.add(t);
-    const clock = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), new THREE.MeshStandardMaterial({ color: 0xf2ead2, emissive: 0x777066, emissiveIntensity: 0.4 }));
-    clock.position.set(p.x + 4.35, 32, p.z); clock.rotation.y = Math.PI / 2; lm.add(clock);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(3.6, 10, 8), new THREE.MeshStandardMaterial({ color: 0xc9a24e, metalness: 0.5, roughness: 0.4 }));
-    cap.position.set(p.x, 40, p.z); lm.add(cap);
-  }
-  // Satkhanda (unfinished watch tower)
-  {
-    const p = G(26.8695, 80.9148); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
-    const tiers = [[13, 5], [10.5, 5], [8, 5], [5.5, 5]];
-    let ty = 0;
-    for (const [w2, h2] of tiers) { g2.add(box(w2, h2, w2, sand, 0, ty, 0, { cast: true })); ty += h2; }
-    lm.add(g2);
-  }
-  // Jama Masjid
-  {
-    const p = G(26.8688, 80.9150); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-35);
-    g2.add(box(34, 9, 16, sand, 0, 0, 0, { cast: true }));
-    const dm = new THREE.MeshStandardMaterial({ color: sandD, roughness: 0.8 });
-    for (const dx of [-10, 0, 10]) { const d = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), dm); d.position.set(dx, 9, 0); g2.add(d); }
-    for (const sx of [-19, 19]) { const mn = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 16, 8), dm); mn.position.set(sx, 8, 6); g2.add(mn); }
-    lm.add(g2);
-  }
+  buildMonuments(lm); // modelled by hand on their real spots (monuments.js)
+  // rough shapes for other places, seen only until the satellite photo and real outlines load
+  const rough = new THREE.Group(); rough.userData.standIn = true; lm.add(rough);
   // The Residency ruins
   {
-    const p = G(26.8539, 80.9250); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
+    const p = G(26.8618, 80.9257); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
     g2.add(box(34, 12, 16, 0xcfc5ae, 0, 0, 0, { cast: true }));
     g2.add(box(14, 8, 10, 0xc4b9a0, 28, 0, 14, { cast: true }));
     g2.add(box(12, 6, 9, 0xd3c9b2, -26, 0, 12, { cast: true }));
     const mem = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.6, 22, 10), new THREE.MeshStandardMaterial({ color: 0xe4dcc4 }));
     mem.position.set(0, 11, -30); mem.castShadow = true; g2.add(mem);
-    g2.rotation.y = rad(20); lm.add(g2);
-  }
-  // Chhattar Manzil
-  {
-    const p = G(26.8527, 80.9310); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(12);
-    g2.add(box(44, 13, 24, 0xe0d8c2, 0, 0, 0, { cast: true }));
-    const d = new THREE.Mesh(new THREE.SphereGeometry(8.5, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf0ead8, roughness: 0.6 }));
-    d.position.set(0, 13, 0); d.castShadow = true; g2.add(d);
-    g2.add(box(2, 6, 2, 0xf4efe0, 0, 21, 0));
-    lm.add(g2);
-  }
-  // Safed Baradari
-  {
-    const p = G(26.8497, 80.9285); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(10);
-    g2.add(box(46, 11, 22, 0xf2eee2, 0, 0, 0, { cast: true }));
-    for (let i = 0; i < 6; i++) {
-      const arch = new THREE.Mesh(new THREE.BoxGeometry(4, 7, 0.5), new THREE.MeshStandardMaterial({ color: 0x2c2620 }));
-      arch.position.set(-17.5 + i * 7, 4, -11.2); g2.add(arch);
-    }
-    lm.add(g2);
-  }
-  // La Martiniere College (Constantia)
-  {
-    const p = G(26.8540, 80.9575); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(15);
-    g2.add(box(60, 3, 34, 0xc9bd9c, 0, 0, 0));
-    g2.add(box(30, 20, 22, 0xdcd2ac, 0, 3, 0, { cast: true }));
-    const d = new THREE.Mesh(new THREE.SphereGeometry(7, 12, 8), new THREE.MeshStandardMaterial({ color: 0xd3c69c }));
-    d.position.set(0, 23, 0); d.castShadow = true; g2.add(d);
-    for (const sx of [-26, 26]) g2.add(box(14, 14, 18, 0xd8cda6, sx, 3, 0, { cast: true }));
-    lm.add(g2);
-  }
-  // Vidhan Bhawan
-  {
-    const p = G(26.8485, 80.9390);
-    const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(10);
-    g2.add(box(110, 2, 50, 0xb9b2a4, 0, 0, 0));
-    g2.add(box(84, 18, 30, 0xe3ddcc, 0, 2, 0, { cast: true }));
-    const d = new THREE.Mesh(new THREE.SphereGeometry(8, 12, 8), new THREE.MeshStandardMaterial({ color: 0xe8e2d2 }));
-    d.position.set(0, 20, 0); g2.add(d); lm.add(g2);
+    g2.rotation.y = rad(20); rough.add(g2);
   }
   // KD Singh Babu Stadium
   {
@@ -476,49 +387,7 @@ export function buildWorld(scene, quality) {
     bowl.position.y = 6; bowl.castShadow = true; g2.add(bowl);
     const field = new THREE.Mesh(new THREE.CircleGeometry(52, 24), new THREE.MeshStandardMaterial({ color: 0x4e7a38, roughness: 1 }));
     field.rotation.x = -Math.PI / 2; field.position.y = 1; g2.add(field);
-    lm.add(g2);
-  }
-  // Ambedkar Memorial Park
-  {
-    const p = G(26.8570, 81.0170); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
-    g2.add(box(330, 2.5, 330, 0xd9d2c2, 0, 0, 0));
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(38, 42, 18, 24), new THREE.MeshStandardMaterial({ color: 0xece6d6, roughness: 0.7 }));
-    drum.position.y = 20.5; drum.castShadow = true; g2.add(drum);
-    const stupa = new THREE.Mesh(new THREE.SphereGeometry(36, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf1ebdc, roughness: 0.6 }));
-    stupa.position.y = 29; stupa.castShadow = true; g2.add(stupa);
-    for (let i = 0; i < 22; i++) {
-      const a = i / 22 * Math.PI * 2;
-      g2.add(box(4, 16, 4, 0xa83232, Math.cos(a) * 140, 2.5, Math.sin(a) * 140));
-    }
-    for (const [dx, dz] of [[-90, -90], [90, -90], [-90, 90], [90, 90]]) {
-      const dm = new THREE.Mesh(new THREE.SphereGeometry(14, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe3dccb }));
-      dm.position.set(dx, 2.5, dz); g2.add(dm);
-    }
-    lm.add(g2);
-  }
-  // Ekana Cricket Stadium
-  {
-    const p = G(26.8490, 81.0040); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(18);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(120, 132, 26, 36, 1, true), new THREE.MeshStandardMaterial({ color: 0xdcd6c6, roughness: 0.8, side: THREE.DoubleSide }));
-    bowl.position.y = 13; bowl.castShadow = true; g2.add(bowl);
-    const field = new THREE.Mesh(new THREE.CircleGeometry(108, 30), new THREE.MeshStandardMaterial({ color: 0x4e7a38, roughness: 1 }));
-    field.rotation.x = -Math.PI / 2; field.position.y = 1; g2.add(field);
-    for (let i = 0; i < 6; i++) {
-      const a = i / 6 * Math.PI * 2;
-      g2.add(box(4, 55, 4, 0x888888, Math.cos(a) * 138, 0, Math.sin(a) * 138, { cast: true }));
-    }
-    lm.add(g2);
-  }
-  // Charbagh Railway Station
-  {
-    const p = G(26.8310, 80.9220); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z); g2.rotation.y = rad(-15);
-    g2.add(box(150, 4, 26, 0xc9b48c, 0, 0, 0));
-    g2.add(box(140, 17, 18, 0xdcc8a0, 0, 4, 0, { cast: true }));
-    const domeM = new THREE.MeshStandardMaterial({ color: 0xe0d0a8, roughness: 0.75 });
-    const dm = new THREE.Mesh(new THREE.SphereGeometry(9, 14, 10), domeM); dm.position.set(0, 21, 0); dm.castShadow = true; g2.add(dm);
-    for (const dx of [-50, -25, 25, 50]) { const d = new THREE.Mesh(new THREE.SphereGeometry(4.5, 10, 8), domeM); d.position.set(dx, 22.5, 0); g2.add(d); }
-    for (const dz of [-38, -52]) g2.add(box(220, 7, 10, 0xb7a685, 0, 0, dz, { cast: true }));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Lucknow University campus
   {
@@ -528,14 +397,14 @@ export function buildWorld(scene, quality) {
     g2.add(box(30, 11, 16, 0xc9bfa2, 40, 0.6, 20, { cast: true }));
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.6, 26, 10), new THREE.MeshStandardMaterial({ color: 0xd8cdb0, roughness: 0.8 }));
     tower.position.set(0, 13, -50); tower.castShadow = true; g2.add(tower);
-    lm.add(g2);
+    rough.add(g2);
   }
   // Sushant Golf City clubhouse
   {
     const p = G(26.7830, 80.9450); const g2 = new THREE.Group(); g2.position.set(p.x, 0, p.z);
     g2.add(box(420, 0.5, 380, 0x5f8a44, 0, 0, 0));
     g2.add(box(34, 10, 18, 0xe6ddc4, 40, 0.5, 0, { cast: true }));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Hussainabad Picture Gallery (beside the Clock Tower pond)
   {
@@ -545,7 +414,7 @@ export function buildWorld(scene, quality) {
     for (let i = 0; i < 5; i++) g2.add(box(3.2, 6, 0.6, 0x3a3226, -9 + i * 4.5, 3.4, -6.2));
     const d = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8c39a, roughness: 0.8 }));
     d.position.set(0, 12, 0); d.castShadow = true; g2.add(d);
-    lm.add(g2);
+    rough.add(g2);
   }
   // Begum Hazrat Mahal Park memorial
   {
@@ -555,7 +424,7 @@ export function buildWorld(scene, quality) {
     const st = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.6, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf2ede0, roughness: 0.7 }));
     st.position.set(0, 9, 0); st.castShadow = true; g2.add(st);
     g2.add(box(3.6, 1.6, 3.6, 0xd8d2c2, 0, 16.5, 0));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Sikandar Bagh villa & garden
   {
@@ -564,7 +433,7 @@ export function buildWorld(scene, quality) {
     g2.add(box(22, 8, 13, 0xe4dcc6, 0, 0.5, 0, { cast: true }));
     g2.add(box(24, 0.8, 14, 0xb5a888, 0, 8.5, 0));
     for (const sx of [-16, 16]) g2.add(box(8, 6, 9, 0xd8d0ba, sx, 0.5, 4, { cast: true }));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Dilkusha palace ruins
   {
@@ -573,7 +442,7 @@ export function buildWorld(scene, quality) {
     g2.add(box(10, 4, 9, 0xc4b898, 8, 5.5, 0, { cast: true }));
     g2.add(box(7, 2.6, 6, 0xbfb48f, -10, 6.2, 2, { cast: true }));
     for (let i = 0; i < 5; i++) g2.add(box(1.2, 2 + Math.random() * 1.5, 1.2, 0xb8ad8d, -14 + i * 2.2, 6, -6));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Butler Palace
   {
@@ -586,7 +455,7 @@ export function buildWorld(scene, quality) {
       const sd = new THREE.Mesh(new THREE.SphereGeometry(3, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd6ccb4, roughness: 0.8 }));
       sd.position.set(sx, 9, 1); g2.add(sd);
     }
-    lm.add(g2);
+    rough.add(g2);
   }
   // King George Medical University campus
   {
@@ -598,7 +467,7 @@ export function buildWorld(scene, quality) {
     g2.add(box(30, 11, 14, 0xd2c29c, -46, 0.6, 10, { cast: true }));
     g2.add(box(34, 12, 15, 0xd2c29c, 44, 0.6, 14, { cast: true }));
     for (const bx of [[-30, 30], [28, 28], [0, 38]]) g2.add(box(20, 9, 12, 0xc9b998, bx[0], 0.6, bx[1], { cast: true }));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Hazratganj arcades (white two-storey Ganj shopping rows)
   {
@@ -608,7 +477,7 @@ export function buildWorld(scene, quality) {
       g2.add(box(60, 9, 10, 0xf2eee0, 0, 0, 0, { cast: true }));
       for (let i = 0; i < 12; i++) g2.add(box(2.6, 4.4, 0.5, 0x3a342a, -27 + i * 5, 1.8, -5.3));
       g2.add(box(62, 1, 11, 0xc9c2ae, 0, 9, 0));
-      lm.add(g2);
+      rough.add(g2);
     }
   }
   // Indira Gandhi Pratishthan (semi-circular convention centre)
@@ -617,7 +486,7 @@ export function buildWorld(scene, quality) {
     const arc2 = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, 14, 26, 1, true, Math.PI * 0.15, Math.PI * 0.7), new THREE.MeshStandardMaterial({ color: 0xf0eae0, roughness: 0.7, side: THREE.DoubleSide }));
     arc2.position.y = 7; arc2.castShadow = true; g2.add(arc2);
     g2.add(box(80, 10, 22, 0xe6e0d2, 0, 0, 30, { cast: true }));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Lucknow Zoo (fenced gardens, animal houses, pond)
   {
@@ -629,7 +498,7 @@ export function buildWorld(scene, quality) {
     }
     const pond = new THREE.Mesh(new THREE.CircleGeometry(16, 16), new THREE.MeshStandardMaterial({ color: 0x39698c, roughness: 0.3, metalness: 0.4 }));
     pond.rotation.x = -Math.PI / 2; pond.position.set(0, 0.6, 0); g2.add(pond);
-    lm.add(g2);
+    rough.add(g2);
   }
   // Pipraghat - stepped river ghats with small temples
   {
@@ -643,7 +512,7 @@ export function buildWorld(scene, quality) {
       const sp = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd09040, roughness: 0.8 }));
       sp.position.set(tx, 9.5, -32); g2.add(sp);
     }
-    lm.add(g2);
+    rough.add(g2);
   }
   // Gomti Barrage - gated weir across the river near Pipraghat
   {
@@ -663,7 +532,7 @@ export function buildWorld(scene, quality) {
     for (let i = 0; i < 9; i++) g2.add(box(10.5, 2.8, 6.5, i % 2 ? 0x6a7076 : 0x7c8288, 0, 4.8, -42 + i * 10.4, { cast: true }));
     g2.add(box(12, 0.7, 104, 0xa8a49a, 0, 8.1, 0));
     g2.add(box(14, 5, 12, 0xd8d4c8, 14, 0, -52, { cast: true }));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Aishbagh rail yard - sidings with parked rakes
   {
@@ -677,7 +546,7 @@ export function buildWorld(scene, quality) {
       if (i < 2) for (let k = 0; k < 9; k++) g2.add(box(24, 3.6, 3.2, i ? 0x9c3a34 : 0x35526e, -220 + k * 27, 0.3, -24 + i * 16, { cast: true }));
     }
     for (let i = 0; i < 4; i++) g2.add(box(0.4, 7, 0.4, 0x888888, -260 + i * 170, 0, 8));
-    lm.add(g2);
+    rough.add(g2);
   }
   // Vibhuti Khand - glass office towers (Lucknow's modern skyline)
   {
@@ -687,7 +556,7 @@ export function buildWorld(scene, quality) {
       const tower = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, w2 * 0.8), new THREE.MeshStandardMaterial({ color: 0x9fb4c0, roughness: 0.35, metalness: 0.45, emissive: 0x1a2630, emissiveIntensity: 0.25 }));
       tower.position.y = h2 / 2; tower.castShadow = true; g3.add(tower);
       g3.add(box(w2 + 8, 1.4, w2 * 0.8 + 8, 0x8b877c, 0, h2, 0));
-      lm.add(g3);
+      rough.add(g3);
     }
   }
   // Wave Mall (Vibhuti Khand)
@@ -696,7 +565,7 @@ export function buildWorld(scene, quality) {
     g2.add(box(90, 16, 60, 0xe8e4dc, 0, 0, 0, { cast: true }));
     g2.add(box(92, 1.2, 62, 0x8b877c, 0, 16, 0));
     g2.add(box(70, 6, 2, 0x2c3844, 0, 2, 30.4));
-    lm.add(g2);
+    rough.add(g2);
   }
 
   // ---------- AIRPORT VILK ----------
@@ -1194,6 +1063,7 @@ export function buildWorld(scene, quality) {
     lamps.visible = n > 0.45;
     lm.traverse(o => {
       const m = o.material; if (!m || !m.emissive) return;
+      if (m.userData.lamp) { m.emissiveIntensity = n > 0.02 ? 2.6 * n : 0; return; } // floodlights
       if (!m.userData.base) m.userData.base = { e: m.emissive.clone(), i: m.emissiveIntensity };
       if (n > 0.02) { m.emissive.copy(m.color).multiply(warm); m.emissiveIntensity = 0.42 * n; }
       else { m.emissive.copy(m.userData.base.e); m.emissiveIntensity = m.userData.base.i; }

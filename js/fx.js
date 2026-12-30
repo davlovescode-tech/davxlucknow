@@ -144,6 +144,17 @@ function updatePool() {
 export function initFx(sc, low) {
   scene = sc; lowq = low;
   lampMat = new THREE.PointsMaterial({ size: 8, map: glowDot(), vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  // lamps add their light to what is behind them, so distance has to dim them, not tint them with haze;
+  // seen almost edge-on from low down they would pile up into one white line along the horizon
+  lampMat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
+      #ifdef USE_FOG
+        float clear = exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+        float elevation = max( cameraPosition.y - 6.0, 0.0 ) / vFogDepth;
+        float seen = mix( 1.0, smoothstep( 0.003, 0.012, elevation ), smoothstep( 900.0, 3000.0, vFogDepth ) );
+        gl_FragColor.a *= clear * seen * clamp( 4000.0 / vFogDepth, 0.25, 1.0 );
+      #endif`);
+  };
   placeholder = lampsFor(DATA.roads.map(r => ({ cls: r.maj ? 2 : 5, pts: r.pts })));
   if (placeholder) lamps.push(placeholder);
   bus.on('realRoads', addRoads);

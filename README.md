@@ -52,9 +52,9 @@ Liveries: Nawab, Chikankari, Gomti sunset and Neon night. They are FlyDav's own 
 ## The city
 
 - **Satellite ground:** Esri World Imagery.
-- **Buildings:** Google, Microsoft and OpenStreetMap footprints. Outlines are real; heights and facades are estimated.
+- **Buildings:** Overture Maps footprints (OpenStreetMap, Google and Microsoft), with VIDA's merge of the same three as a fallback. Outlines are real; most heights and all facades are estimated. Roofs are coloured from the satellite photo, and trees are placed where the photo is green. The pause menu shows how many buildings have loaded.
 - **Streets:** OpenStreetMap. The baked map loads at start. Six central tiles (`t_1_2`, `t_2_1`, `t_2_2`, `t_2_3`, `t_3_2`, `t_3_3`) are listed in `js/lko/man.json` but were never committed, so the player's browser downloads them from OpenStreetMap (Overpass) on first visit and caches them. To ship them with the site instead, add those files to `js/lko/`.
-- **Landmarks:** Bara Imambara, Rumi Darwaza, the Clock Tower, the Gomti and its bridges, Janeshwar Mishra Park, Ekana stadium and the airport are modelled by hand.
+- **Landmarks:** Rumi Darwaza, Bara and Chota Imambara, the Husainabad Clock Tower, Satkhanda, Jama Masjid, La Martiniere, Vidhan Bhawan, Charbagh station, Ambedkar Park, Ekana stadium, Chattar Manzil, Safed Baradari and the Residency memorial are modelled by hand in `js/monuments.js`. They are likenesses, not surveys: each one turns and stretches to fit the real outline on the map when it loads. The Residency's buildings are drawn as ruins, and old-city buildings get arched facades. The Gomti and its bridges, Janeshwar Mishra Park and the airport are also modelled by hand.
 
 ## Before promoting the site
 
@@ -65,6 +65,6 @@ Liveries: Nawab, Chikankari, Gomti sunset and Neon night. They are FlyDav's own 
 
 - Streets and address search: © OpenStreetMap contributors, [Open Database License](https://osm.org/copyright). Missing areas come from the Overpass API and address search from Nominatim.
 - Satellite imagery: © Esri, Maxar, Earthstar Geographics.
-- Buildings: combined by [VIDA](https://source.coop/vida/google-microsoft-osm-open-buildings) (ODbL).
+- Buildings: © OpenStreetMap contributors, Google and Microsoft, from [Overture Maps](https://overturemaps.org) (ODbL), or [VIDA](https://source.coop/vida/google-microsoft-osm-open-buildings) (ODbL) as a fallback.
 - Weather: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 - Fonts: Rozha One and Barlow, SIL Open Font License (`fonts/LICENSE.txt`).
