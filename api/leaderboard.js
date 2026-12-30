@@ -117,7 +117,7 @@ async function write(body) {
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method' });
-  if (!STORE || !TOKEN) return res.status(503).json({ ok: false, error: 'off' });
+  if (!STORE || !TOKEN) return res.status(200).json({ ok: false, error: 'off' }); // a setting, not a fault
   try {
     const from = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
     const [, hits] = await redis(['SET', `fd:rate:${from}`, 0, 'EX', 60, 'NX'], ['INCR', `fd:rate:${from}`]);
