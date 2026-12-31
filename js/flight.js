@@ -39,7 +39,7 @@ export function initFlight(acId, mode) {
     if (spec.heli) { S.p.set(CFG.HELIPAD.x + 400, 180, CFG.HELIPAD.z + 400); S.hdg = 315; S.v = 25; S.heli.vf = 25; S.onGround = false; S.nav.wpt = 1; }
     else {
       S.p.set(CFG.RWY.x1 + 16200, 972, 60); S.hdg = 270; S.v = 74; S.pitch = 0; S.onGround = false;
-      S.ctl.gear = 1; S.ctl.flaps = 3;
+      S.ctl.gear = 1; S.ctl.flaps = Math.min(3, spec.flaps.length - 1);
       S.nav.wpt = WAYPTS.length - 1;
       S.nav.ap = true; S.nav.appArmed = true; S.nav.tgtSpd = 70;
       bus.emit('atc', { who: 'ATC', text: `${CFG.CALLSIGN}, ${Math.round((S.p.x - CFG.RWY.x1) / NM)} NM from touchdown, cleared ILS approach RWY 27` });

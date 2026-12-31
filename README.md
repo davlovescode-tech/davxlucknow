@@ -13,6 +13,7 @@ Open the site, pick a start and press **Start flight**. You can install it from 
 - **Free flight:** start in the air over Gomti Nagar, on runway 27, cold and dark at the stand, or on final approach. Choose the time of day and the weather, or use Lucknow's live conditions.
 - **Missions:** five graded flights, from a heritage ring tour to a monsoon landing.
 - **Hangar:** five aircraft and four FlyDav liveries.
+- **Flight decks:** every aircraft has its own 3D cockpit with live instruments, moving controls, night lighting and rain on the windows. Press **C**, then drag to look around and pinch or scroll to zoom.
 - **Leaderboard:** pick a pilot name and get ranked worldwide by time in the air or missions passed.
 - **Logbook:** flight hours, landings, best touchdown, pilot rank and achievements.
 - **My house:** type an address and fly there.

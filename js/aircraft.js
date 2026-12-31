@@ -91,76 +91,6 @@ function buildGear(ac, cfg) {
   ac.gear = g; ac.group.add(g);
 }
 
-// cockpit interior (shared): shell + glareshield + panel (canvas) + yoke + throttle levers
-function buildCockpit(ac, spec, camPos, panelW = 1.9, sideStick = false) {
-  const ck = new THREE.Group();
-  const shellMat = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.85, side: THREE.DoubleSide });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.8 });
-  // window frame (thin A-pillars + header, kept below/around the view)
-  const fL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.85, 0.06), shellMat);
-  fL.position.set(-0.58, 0.42, -1.14); fL.rotation.z = 0.34; ck.add(fL);
-  const fR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.85, 0.06), shellMat);
-  fR.position.set(0.58, 0.42, -1.14); fR.rotation.z = -0.34; ck.add(fR);
-  const fM = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.8, 0.06), shellMat);
-  fM.position.set(0, 0.42, -1.14); ck.add(fM);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.06), shellMat);
-  top.position.set(0, 0.88, -1.14); ck.add(top);
-  // glareshield (thin, below eye)
-  const glare = new THREE.Mesh(new THREE.BoxGeometry(panelW, 0.09, 0.2), new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.9 }));
-  glare.position.set(0, -0.16, -1.02); glare.rotation.x = -0.5; ck.add(glare);
-  // panel (canvas texture, drawn by ui.drawPanel) - occupies the lower view
-  const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 512;
-  const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelW * 512 / 1024), new THREE.MeshBasicMaterial({ map: ptex, toneMapped: false }));
-  panel.position.set(0, -0.58, -0.94); panel.rotation.x = -0.1;
-  ck.add(panel);
-  ac.panel = { canvas: pc, ctx: pc.getContext('2d'), tex: ptex };
-  // yoke or sidestick
-  if (sideStick) {
-    const st = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.26), darkMat);
-    st.add(base);
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.3, 8), darkMat);
-    grip.position.y = 0.16; st.add(grip);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.5 }));
-    knob.position.y = 0.32; st.add(knob);
-    st.position.set(0.7, -0.72, -0.7); ck.add(st);
-    ac.stick = st;
-  } else {
-    const yk = new THREE.Group();
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.42, 8), new THREE.MeshStandardMaterial({ color: 0x33373d }));
-    col.rotation.x = 0.25; col.position.set(0, -0.08, 0); yk.add(col);
-    const bar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.024, 8, 20, Math.PI * 1.25), darkMat);
-    bar.rotation.x = Math.PI / 2; bar.rotation.z = Math.PI * 0.88; bar.position.set(0, 0.12, -0.07); yk.add(bar);
-    const hub = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.05), darkMat);
-    hub.position.set(0, 0.12, -0.05); yk.add(hub);
-    yk.position.set(0, -0.52, -0.6); ck.add(yk);
-    ac.yoke = yk;
-  }
-  // throttle levers on pedestal
-  ac.thrLevers = [];
-  for (let i = 0; i < Math.min(spec.eng, 2); i++) {
-    const tl = new THREE.Group();
-    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.6 }));
-    lever.position.y = 0.1; tl.add(lever);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), darkMat);
-    ball.position.y = 0.21; tl.add(ball);
-    tl.position.set(-0.26 + i * 0.18, -0.86, -0.62); tl.rotation.x = 0.2;
-    ck.add(tl); ac.thrLevers.push(tl);
-  }
-  // pedestal + floor
-  const ped = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.5), shellMat);
-  ped.position.set(0, -0.95, -0.72); ck.add(ped);
-  const fl = new THREE.Mesh(new THREE.BoxGeometry(panelW + 0.4, 0.05, 1.3), shellMat);
-  fl.position.set(0, -1.02, -0.6); ck.add(fl);
-  // ceiling strip so the top doesn't look empty
-  const cl = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.2), shellMat);
-  cl.position.set(0, 1.12, -0.5); ck.add(cl);
-  ck.position.copy(camPos);
-  ac.group.add(ck);
-  ac.cockpit = { grp: ck, camPos };
-}
-
 function buildSlides(ac, doorDefs) {
   ac.slides = [];
   for (const d of doorDefs) {
@@ -191,7 +121,7 @@ function buildAirliner(spec, opts) {
       { x: -3.8, y: Y - 0.95, z: 1.2, sr: 0.22, wheels: [{ x: -0.42, z: 0, r: 0.62 }, { x: 0.42, z: 0, r: 0.62 }] },
       { x: 3.8, y: Y - 0.95, z: 1.2, sr: 0.22, wheels: [{ x: -0.42, z: 0, r: 0.62 }, { x: 0.42, z: 0, r: 0.62 }] },
     ]);
-    buildCockpit(ac, spec, new THREE.Vector3(0, Y + 0.75, -15.4), 2.0, true);
+    ac.cockpit = { camPos: new THREE.Vector3(0, Y + 0.75, -15.4) };
     buildSlides(ac, [
       { id: '1L', x: -1.97, y: Y - 0.5, z: -13.4 }, { id: '2L', x: -1.97, y: Y - 0.5, z: 11.0 },
       { id: '1R', x: 1.97, y: Y - 0.5, z: -13.4 }, { id: '2R', x: 1.97, y: Y - 0.5, z: 11.0 },
@@ -235,7 +165,7 @@ function buildAirliner(spec, opts) {
       { x: 5.6, y: 3.9, z: 1.0, sr: 0.36, wheels: [{ x: -0.85, z: -0.8, r: 0.7 }, { x: 0.85, z: -0.8, r: 0.7 }] },
       { x: 0, y: 2.4, z: 7.5, sr: 0.34, wheels: [{ x: -1.1, z: -1.0, r: 0.7 }, { x: 1.1, z: -1.0, r: 0.7 }, { x: -1.1, z: 1.0, r: 0.7 }, { x: 1.1, z: 1.0, r: 0.7 }] },
     ]);
-    buildCockpit(ac, spec, new THREE.Vector3(0, 6.9, -30.0), 2.4, true);
+    ac.cockpit = { camPos: new THREE.Vector3(0, 6.9, -30.0) };
     buildSlides(ac, [
       { id: '1L', x: -3.75, y: 4.6, z: -20.0 }, { id: '2L', x: -3.75, y: 4.6, z: -2.0 },
       { id: '3L', x: -3.75, y: 4.6, z: 10.0 }, { id: '4L', x: -3.75, y: 4.6, z: 22.0 },
@@ -284,7 +214,7 @@ function buildJet(spec, opts) {
     { x: -1.5, y: 1.5, z: -0.7, sr: 0.18, wheels: [{ x: -0.36, z: -0.4, r: 0.5 }, { x: 0.36, z: -0.4, r: 0.5 }] },
     { x: 1.5, y: 1.5, z: -0.7, sr: 0.18, wheels: [{ x: -0.36, z: -0.4, r: 0.5 }, { x: 0.36, z: -0.4, r: 0.5 }] },
   ]);
-  buildCockpit(ac, spec, new THREE.Vector3(0, 2.9, -12.2), 1.7, true);
+  ac.cockpit = { camPos: new THREE.Vector3(0, 2.9, -12.2) };
   buildSlides(ac, [{ id: '1L', x: -1.7, y: 1.8, z: -6.0 }, { id: '1R', x: 1.7, y: 1.8, z: -6.0 }]);
   return ac;
 }
@@ -325,7 +255,7 @@ function buildB2(spec, opts) {
     { x: -4.6, y: 1.3, z: 2.6, sr: 0.2, wheels: [{ x: -0.5, z: -0.6, r: 0.56 }, { x: 0.5, z: -0.6, r: 0.56 }, { x: -0.5, z: 0.6, r: 0.56 }, { x: 0.5, z: 0.6, r: 0.56 }] },
     { x: 4.6, y: 1.3, z: 2.6, sr: 0.2, wheels: [{ x: -0.5, z: -0.6, r: 0.56 }, { x: 0.5, z: -0.6, r: 0.56 }, { x: -0.5, z: 0.6, r: 0.56 }, { x: 0.5, z: 0.6, r: 0.56 }] },
   ]);
-  buildCockpit(ac, spec, new THREE.Vector3(0, 3.55, -5.0), 1.8, true);
+  ac.cockpit = { camPos: new THREE.Vector3(0, 3.55, -5.0) };
   buildSlides(ac, []);
   return ac;
 }
@@ -388,7 +318,7 @@ function buildHeli(spec, opts) {
   }
   g.add(tr); ac.rotorTail = tr;
   ac.fans = [];
-  buildCockpit(ac, spec, new THREE.Vector3(0, 2.5, -1.3), 1.5, false);
+  ac.cockpit = { camPos: new THREE.Vector3(0, 2.5, -1.3) };
   buildSlides(ac, []);
   ac.gear = null;
   return ac;
@@ -475,9 +405,6 @@ export function animateAircraft(ac, dt, ctl, engineN1, gearDown, spoiler, flapsV
     }
   }
   // control surfaces
-  if (ac.yoke) { ac.yoke.rotation.z = -ctl.roll * 0.9; ac.yoke.position.y = -0.52 + ctl.pitch * 0.16; }
-  if (ac.stick) { ac.stick.rotation.x = ctl.pitch * 0.5; ac.stick.rotation.z = -ctl.roll * 0.5; }
-  if (ac.thrLevers) for (const tl of ac.thrLevers) tl.rotation.x = 0.2 - (ctl.thr || 0) * 0.55;
   // slides
   if (ac.slides) for (const s of ac.slides) {
     if (s.deployed && s.t < 1) {

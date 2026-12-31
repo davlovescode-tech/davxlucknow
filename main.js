@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createSky, lensShader } from './js/sky.js';
+import { createCockpit, CockpitPass } from './js/cockpit.js';
 import { CFG, S, geo, clamp, lerp, rad, deg, bus, fwd, bearingTo } from './js/g.js';
 import { buildWorld, worldApi } from './js/world.js';
 import { buildAircraft, animateAircraft, AC_BY_ID } from './js/aircraft.js';
@@ -142,6 +143,7 @@ function setupComposer() {
     const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LOWQ ? 2 : 4 });
     composer = new EffectComposer(renderer, rt);
     composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(new CockpitPass(activeDeck));
     if (!LOWQ) { bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.2, 0.45, 0.92); composer.addPass(bloom); }
     composer.addPass(new OutputPass());
     lens = new ShaderPass(lensShader());
@@ -158,6 +160,7 @@ function applyQuality() {
   }
   if (bloom) bloom.enabled = q === 'high';
   composer?.setPixelRatio(dpr);
+  if (S.ac?.deck) { S.ac.deck.dispose(); S.ac.deck = null; }   // rebuilt at the new detail
   resize();
 }
 function resize() {
@@ -170,12 +173,20 @@ function resize() {
 }
 function render(dt) {
   if (lens) lens.uniforms.uTime.value = (lens.uniforms.uTime.value + dt) % 10;
-  if (composer) composer.render(); else renderer.render(scene, camera);
+  if (composer) composer.render(); else { renderer.render(scene, camera); activeDeck()?.draw(renderer, null); }
 }
+
+// ---------- inside the flight deck ----------
+const insideView = () => S.mode === 'fly' && !photo.active && S.view === 'cockpit';
+const activeDeck = () => insideView() ? S.ac?.deck : null;
+const headLook = new THREE.Quaternion(), headAngles = new THREE.Euler();
+// about 88 degrees across, held between limits so tall and very wide screens both look natural
+const cockpitFov = aspect => clamp(clamp(deg(2 * Math.atan(0.95 / aspect)), 54, 84) / (S.mouseLook.zoom || 1), 22, 92);
 
 // ---------- the aircraft ----------
 function dropAircraft() {
   if (!S.ac) return;
+  S.ac.deck?.dispose();
   scene.remove(S.ac.group);
   // free the graphics memory; anything shared is uploaded again the next time it is drawn
   S.ac.group.traverse(o => {
@@ -268,7 +279,7 @@ function startFlight(acId, mode, mission = null, then) {
     S.cam.pitch = mission ? 0.12 : 0.06;
     S.cam.dist = S.spec.camDist;
     S.cam.snap = true;
-    S.mouseLook.yaw = S.mouseLook.pitch = 0;
+    S.mouseLook.yaw = S.mouseLook.pitch = 0; S.mouseLook.zoom = 1;
     S.turb = envState.storm;
     poseAircraft();
     gameFlightStart();
@@ -315,13 +326,14 @@ const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3(), tmpV = new THR
 const shot = { at: new THREE.Vector3(), left: 0, side: 1, orbit: 0 };
 function setView(v) {
   S.view = document.body.dataset.view = v; S.cam.snap = true; shot.left = 0;
-  toast(VIEW_NAMES[v]);
+  S.mouseLook.yaw = S.mouseLook.pitch = 0; S.mouseLook.zoom = 1;
+  toast(v === 'cockpit' ? 'Cockpit: drag to look, pinch or scroll to zoom' : VIEW_NAMES[v]);
 }
 function updateCamera(dt) {
   const ac = S.ac; if (!ac) return;
   const p = S.p;
-  const fovT = S.view === 'chase' ? 50 + clamp(S.v / 25, 0, 6) : S.view === 'cinematic' ? 36 : 62 + clamp(S.v / 4, 0, 10);
-  camera.fov = lerp(camera.fov, fovT, Math.min(1, dt * 2));
+  const fovT = S.view === 'chase' ? 50 + clamp(S.v / 25, 0, 6) : S.view === 'cinematic' ? 36 : S.view === 'cockpit' ? cockpitFov(camera.aspect) : 62 + clamp(S.v / 4, 0, 10);
+  camera.fov = lerp(camera.fov, fovT, Math.min(1, dt * (S.view === 'cockpit' ? 10 : 2)));
   camera.updateProjectionMatrix();
   if (S.view === 'chase') {
     // tall screens need more distance to fit the whole aircraft
@@ -343,13 +355,13 @@ function updateCamera(dt) {
     camTgt.y = p.y + S.spec.camH * aim;
     camera.lookAt(camTgt);
   } else if (S.view === 'cockpit') {
+    // the pilot's head is fixed in the aircraft: it banks and pitches with it, and turns where you drag
     ac.group.updateMatrixWorld();
-    tmpV.copy(ac.cockpit.camPos).applyMatrix4(ac.group.matrixWorld);
-    camera.position.copy(tmpV);
-    const f = fwd(S.hdg + deg(S.mouseLook.yaw));
-    const pitchTotal = rad(S.pitch) + S.mouseLook.pitch;
-    camera.lookAt(tmpV.x + f.x * 100, tmpV.y + Math.sin(pitchTotal) * 100, tmpV.z + f.z * 100);
-    camera.rotateZ(-rad(S.roll) * 0.5);
+    tmpV.copy(ac.cockpit.camPos);
+    if (ac.deck) tmpV.add(ac.deck.eye);
+    camera.position.copy(tmpV.applyMatrix4(ac.group.matrixWorld));
+    headLook.setFromEuler(headAngles.set(S.mouseLook.pitch + (ac.deck?.tilt ?? -0.23), -S.mouseLook.yaw, 0, 'YXZ'));
+    camera.quaternion.copy(ac.group.quaternion).multiply(headLook);
   } else if (S.view === 'wing') {
     ac.group.updateMatrixWorld();
     tmpV.set(S.spec.span * 0.36, S.spec.camH * 0.5, S.spec.len * 0.15).applyMatrix4(ac.group.matrixWorld);
@@ -485,7 +497,10 @@ function listen() {
   gl.addEventListener('pointerdown', e => { points.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
   const lift = e => { points.delete(e.pointerId); gap = 0; };
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
-  const zoom = k => { S.cam.dist = clamp(S.cam.dist * k, 12, 3000); };
+  const zoom = k => {
+    if (S.view === 'cockpit') S.mouseLook.zoom = clamp((S.mouseLook.zoom || 1) / k, 0.75, 2.6);
+    else S.cam.dist = clamp(S.cam.dist * k, 12, 3000);
+  };
   addEventListener('pointermove', e => {
     if (!points.has(e.pointerId)) return;
     const [px, py] = points.get(e.pointerId); points.set(e.pointerId, [e.clientX, e.clientY]);
@@ -500,11 +515,12 @@ function listen() {
     if (S.view === 'free') { S.cam.yaw -= dx * 0.005; S.cam.pitch = clamp(S.cam.pitch + dy * 0.005, -0.2, 1.3); }
     else if (S.view === 'chase') { S.cam.yaw -= dx * 0.004; S.cam.pitch = clamp(S.cam.pitch + dy * 0.004, -0.1, 1.2); }
     else if (S.view === 'cockpit') {
-      S.mouseLook.yaw = clamp(S.mouseLook.yaw - dx * 0.004, -2.4, 2.4);
-      S.mouseLook.pitch = clamp(S.mouseLook.pitch - dy * 0.004, -0.6, 0.6);
+      const k = 0.004 / (S.mouseLook.zoom || 1);
+      S.mouseLook.yaw = clamp(S.mouseLook.yaw - dx * k, -2.4, 2.4);
+      S.mouseLook.pitch = clamp(S.mouseLook.pitch - dy * k, -0.85, 1.1);
     }
   });
-  gl.addEventListener('dblclick', () => { S.mouseLook.yaw = 0; S.mouseLook.pitch = 0; });
+  gl.addEventListener('dblclick', () => { S.mouseLook.yaw = 0; S.mouseLook.pitch = 0; S.mouseLook.zoom = 1; });
   gl.addEventListener('wheel', e => { if (S.mode === 'fly' && !photo.active) zoom(e.deltaY > 0 ? 1.15 : 0.87); }, { passive: true });
 
   document.addEventListener('visibilitychange', () => {
@@ -563,11 +579,11 @@ function frame() {
   if (!inFlight) { S.t += dt; showcase(dt); showcaseCamera(dt); }
   else {
     if (!held) step(dt);
+    // the flight deck is built the first time you sit in it
+    if (insideView() && S.ac && !S.ac.deck) S.ac.deck = createCockpit(S.spec, opt.quality);
     if (photo.active) photoCamera(camera); else updateCamera(dt);
   }
-  // only drawn from inside, or it pokes through the skin
-  const inside = inFlight && !photo.active && S.view === 'cockpit';
-  if (S.ac?.cockpit) S.ac.cockpit.grp.visible = inside;
+  const inside = insideView();
   S.ac?.exterior?.forEach(o => { o.visible = !inside; });
   if (wasPaused && !S.paused) neutral = null;
   wasPaused = S.paused;
@@ -577,6 +593,13 @@ function frame() {
   updateLive(dt, camera, S.p, !inFlight || held);
   updateFx(dt, camera);
   if (envDirty) refreshEnvironment();
+  const deck = activeDeck();
+  if (deck) {
+    deck.scene.environment = scene.environment;
+    deck.light(worldApi(), S.ac.group.quaternion, envState);
+    deck.update(held ? 0 : dt);
+    deck.aim(camera, headLook);
+  }
 
   const live = inFlight && !held && !S.crashed && !!S.sys;
   updateAudio(dt, live ? Math.max(0, ...S.sys.eng.n1) : 0, live ? S.v : 0, live && S.spec.heli, live && !S.onGround);

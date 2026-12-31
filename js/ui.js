@@ -9,7 +9,6 @@ import { opt, setOpt, onOpt } from './settings.js';
 import { gradeFor } from './game.js';
 import { MISSIONS, objective, activeMission } from './missions.js';
 import { toggleMap, mapIsOpen, updateMap, drawMini } from './map.js';
-import { drawPanel } from './panel.js';
 import { epaulette, credit } from './menu.js';
 import { sayRadio, updateVoice, hush } from './voice.js';
 import { TIMES, WEATHERS, liveStatus } from './live.js';
@@ -431,10 +430,9 @@ export function uiUpdate(dt, camera) {
   instT += dt;
   if (instT > 0.1) {
     instT = 0; readouts();
-    if (S.ac?.panel && S.view === 'cockpit') drawPanel(S.ac.panel);
   }
   miniT += dt;
-  const mini = !document.body.classList.contains('touch') && opt.minimap && innerWidth >= 900 && el.ops.hidden;
+  const mini = !document.body.classList.contains('touch') && opt.minimap && innerWidth >= 900 && el.ops.hidden && S.view !== 'cockpit';   // the flight deck has its own map
   if (el.mini.hidden === mini) el.mini.hidden = !mini;
   if (mini && miniT > 0.08) { miniT = 0; drawMini(el.mini.firstChild); }
   opsT += dt;

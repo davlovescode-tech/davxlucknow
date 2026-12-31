@@ -919,7 +919,7 @@ export function buildWorld(scene, quality) {
     const s2 = buildAircraft('a380', { staticP: true, livery: 'nawab' }); s2.group.position.set(CFG.STANDS[5], 0, CFG.APRON_Z - 70); s2.group.rotation.y = Math.PI; grp.add(s2.group); parked.push(s2);
     const s3 = buildAircraft('a320', { staticP: true, livery: 'sunset' }); s3.group.position.set(CFG.STANDS[6], 0, CFG.APRON_Z - 60); s3.group.rotation.y = Math.PI; grp.add(s3.group); parked.push(s3);
     const s4 = buildAircraft('g650', { staticP: true, livery: 'neon' }); s4.group.position.set(CFG.STANDS[4], 0, CFG.APRON_Z - 55); s4.group.rotation.y = Math.PI; grp.add(s4.group); parked.push(s4);
-    const s5 = buildAircraft('dhruv', { staticP: true, livery: 'chikan' }); s5.group.position.set(CFG.HELIPAD.x, 0, CFG.HELIPAD.z); s5.group.rotation.y = rad(120); grp.add(s5.group); parked.push(s5);
+    const s5 = buildAircraft('dhruv', { staticP: true, livery: 'chikan' }); s5.group.position.set(CFG.HELIPAD.x - 32, 0, CFG.HELIPAD.z - 6); s5.group.rotation.y = rad(120); grp.add(s5.group); parked.push(s5);
   } catch (e) { console.warn('static aircraft fail', e); }
 
   // ---------- GROUND LIFE: vehicles, crew, chocks ----------
